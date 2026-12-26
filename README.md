@@ -6,7 +6,7 @@ FPL Arena is an independent, fan-made Fantasy Premier League knowledge platform.
 
 - Daily FPL challenge interface
 - FPL Knowledge, Name 10, Who Am I, Price is Right
-- Higher or Lower, Odd One Out, Captain's Call and live head-to-head matches
+- Higher or Lower, Odd One Out, Form Finder and live head-to-head matches
 - Supabase sign-up/sign-in and cloud-saved scores for authenticated users
 - Global leaderboard ranked by account points, with games played and best score
 - Local score history for guests
@@ -28,15 +28,24 @@ Open the URL printed by Vite.
 3. Run `supabase/fpl_arena.sql` in the Supabase SQL editor.
 4. Run `supabase/fpl_accounts_leaderboard.sql` in the Supabase SQL editor.
 5. Run `supabase/fpl_question_bank.sql` in the Supabase SQL editor.
-6. Run `supabase/fpl_seed.sql` if you want the starter records in the database. Those questions are intentionally marked `needs_research` and are not published to players.
-7. Enable Email authentication in Supabase Authentication settings and configure the local/deployed site URL and redirect allow list.
-8. Restart `npm.cmd run dev`.
+6. Run `supabase/fpl_football_data.sql` in the Supabase SQL editor.
+7. Run `supabase/fpl_question_engine.sql` in the Supabase SQL editor.
+8. Run `supabase/fpl_seed.sql` for the original starter records, then `supabase/fpl_question_bank_review.sql` to apply their source review and make the five checked multiple-choice questions available.
+9. For the full current-season question bank, temporarily enable the `http` extension in the `extensions` schema. Run `supabase/fpl_current_season_question_import.sql` and `supabase/fpl_form_finder_current_season_import.sql`, then drop the extension after both imports finish.
+10. Enable Email authentication in Supabase Authentication settings and configure the local/deployed site URL and redirect allow list.
+11. Restart `npm.cmd run dev`.
 
 Users can create an account from the Sign in button. Supabase may require email confirmation depending on the project's Email provider settings. Signed-in players' completed scores are stored in `fpl_sessions`; the leaderboard shows public profiles ranked by their total points. Guests can still play, but their scores stay on that device and are not listed globally.
 
 Head-to-head rooms use Supabase Realtime. Players can search the online matchmaking queue or use a private six-character room code. Both players need the same hosted app URL and an active internet connection. Each of the five questions has a shared 15-second timer; the next question begins when both players answer or the timer expires. Correct answers start at 100 points and lose about 6 points per second (94 at one second, 70 at five seconds); timeouts and incorrect answers score zero. Room state is live only and is not stored as match history.
 
-Captain's Call uses only historical player/Gameweek data imported into Supabase. Each answer is checked and scored by a database function; the 15-second deadline is server-enforced. Speed and correct-answer streak bonuses are applied server-side. Imported rounds stay pending review until an administrator checks the source and approves them. No sample historical statistics are generated.
+All single-player question games use the centralized question bank. Only approved questions can be selected; answer checks and scoring run in database functions. Question editors can add sources, accepted answers, options, and progressive clues, then send records to review. The current-season import scripts build questions from official FPL API values and attach the source URL and captured data to each record.
+
+Form Finder uses continuous historical Gameweek records imported into Supabase. Each round contains four distinct players and actual points for every Gameweek in the range. The server computes totals, validates answers, enforces a 15-second deadline, and reveals the points breakdown after submission. The official FPL API import records each source and Gameweek breakdown and approves the source-checked rounds.
+
+The football-data migration adds normalized tables for fixtures, player-club history, transfers, historical prices and ownership, season/Gameweek statistics, managers, records, source registry, data-import errors, and question quality/performance history. Dataset coverage depends on sourced records imported by an administrator; empty or unavailable statistics are not represented as zero.
+
+The Admin page's **Season statistics** tab accepts sourced CSV or JSON records. JSON uses a top-level `records` array; each record needs `season` (`YYYY/YY`), `player_id`, and `player_name`, plus one or more optional numeric fields: `appearances`, `starts`, `minutes`, `goals`, `assists`, `non_penalty_goals`, `penalties`, `clean_sheets`, `goals_conceded`, `saves`, `bonus`, `yellow_cards`, `red_cards`, and `total_points`. CSV uses those names as columns. Blank fields stay unknown. Imports remain unverified until an administrator checks the source and approves them; the question generator only uses verified records. Replacing an already verified player-season record is blocked pending a dedicated correction workflow.
 
 To enable the first administrator, create and confirm an account, then run this in the Supabase SQL editor with that account's email:
 

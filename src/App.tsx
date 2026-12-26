@@ -1,27 +1,25 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
-  ArrowLeft, BarChart3, ChevronRight, HelpCircle, Copy, Crown, Gauge,
-  Goal, LogIn, Menu, Plus, Search, Share2, ShieldCheck, Trophy, Users, X,
+  ArrowLeft, BarChart3, ChevronRight, HelpCircle, Copy, Gauge,
+  Goal, LogIn, Menu, Plus, Search, Share2, ShieldCheck, Trophy, TrendingUp, Users, X,
 } from "lucide-react";
 import { supabase, supabaseConfigured } from "./lib/supabase";
-import { CaptainsCallGame } from "./components/CaptainsCallGame";
+import { FormFinderGame } from "./components/FormFinderGame";
 import { QuestionAdminPage } from "./components/QuestionAdminPage";
-import {
-  GameMode, higherLowerQuestions, mysteryPlayers, nameTenQuestions, oddOneOutQuestions,
-  priceQuestions, triviaQuestions,
-} from "./fplData";
+import { QuestionBankGame } from "./components/QuestionBankGame";
+import { GameMode } from "./fplData";
 
 type View = "home" | "daily" | "games" | "multiplayer" | "leaderboards" | "profile" | "admin";
 type Score = { id: string; mode: string; score: number; date: string; title: string };
 type LeaderboardEntry = { rank_position: number; user_id: string; username: string; display_name: string; total_points: number; games_played: number; best_score: number };
 type MultiplayerScore = { playerId: string; name: string; score: number; answered: number; finished: boolean };
 type RoundSignal = { questionIndex: number; deadline: number };
+type MultiplayerQuestion = { question: string; category: string; options: { id: string; text: string }[]; remainingMs: number };
+type MultiplayerAnswerResult = { isCorrect: boolean; timedOut: boolean; points: number; totalScore: number; correctAnswer: string; explanation: string };
 type QueuePlayer = { queueId: string; name: string; queuedAt: number; status: "searching" };
 type MatchFound = { queueIds: string[]; roomCode: string; hostId: string };
 const MULTIPLAYER_QUESTION_SECONDS = 15;
-const MULTIPLAYER_BASE_POINTS = 100;
-const MULTIPLAYER_POINTS_LOST_PER_SECOND = 6;
 
 function isMultiplayerScore(payload: unknown): payload is MultiplayerScore {
   if (typeof payload !== "object" || payload === null) return false;
@@ -47,6 +45,29 @@ function isRoundSignal(payload: unknown): payload is RoundSignal {
     typeof signal.deadline === "number" && Number.isFinite(signal.deadline);
 }
 
+function parseMultiplayerQuestion(value: unknown): MultiplayerQuestion | null {
+  if (!Array.isArray(value) || typeof value[0] !== "object" || value[0] === null) return null;
+  const row = value[0] as Record<string, unknown>;
+  if (typeof row.question_text !== "string" || typeof row.category !== "string" ||
+      typeof row.remaining_ms !== "number" || !Array.isArray(row.options)) return null;
+  const options = row.options.flatMap((option): MultiplayerQuestion["options"] => {
+    if (typeof option !== "object" || option === null) return [];
+    const item = option as Record<string, unknown>;
+    return typeof item.id === "string" && typeof item.text === "string" ? [{ id: item.id, text: item.text }] : [];
+  });
+  return options.length === 4 ? { question: row.question_text, category: row.category, options, remainingMs: Math.max(0, row.remaining_ms) } : null;
+}
+
+function parseMultiplayerAnswer(value: unknown): MultiplayerAnswerResult | null {
+  if (!Array.isArray(value) || typeof value[0] !== "object" || value[0] === null) return null;
+  const row = value[0] as Record<string, unknown>;
+  if (typeof row.is_correct !== "boolean" || typeof row.timed_out !== "boolean" ||
+      typeof row.points_awarded !== "number" || typeof row.total_score !== "number" ||
+      typeof row.correct_answer !== "string" || typeof row.explanation !== "string") return null;
+  return { isCorrect: row.is_correct, timedOut: row.timed_out, points: row.points_awarded,
+    totalScore: row.total_score, correctAnswer: row.correct_answer, explanation: row.explanation };
+}
+
 function isQueuePlayer(payload: unknown): payload is QueuePlayer {
   if (typeof payload !== "object" || payload === null) return false;
   const player = payload as Record<string, unknown>;
@@ -70,8 +91,8 @@ const gameModes: { id: GameMode; name: string; description: string; duration: st
   { id: "price", name: "Price is Right", description: "Guess a player's FPL price as closely as possible.", duration: "3 rounds", difficulty: "Intermediate", icon: Gauge },
   { id: "trivia", name: "FPL Knowledge", description: "Answer verified FPL and Premier League questions.", duration: "5 rounds", difficulty: "All levels", icon: BarChart3 },
   { id: "head-to-head", name: "Head-to-Head", description: "Race a friend through five timed FPL questions.", duration: "5 × 15 sec", difficulty: "Competitive", icon: Users },
-  { id: "captains-call", name: "Captain's Call", description: "Pick the highest-scoring player from verified historical Gameweeks.", duration: "5 × 15 sec", difficulty: "Competitive", icon: Crown },
-  { id: "higher-lower", name: "Higher or Lower", description: "Compare verified FPL statistics and keep your streak.", duration: "Streak", difficulty: "Intermediate", icon: Trophy },
+  { id: "form-finder", name: "Form Finder", description: "Find the player who delivered the most points across a historical Gameweek run.", duration: "5 rounds", difficulty: "Advanced", icon: TrendingUp },
+  { id: "higher-lower", name: "Higher or Lower", description: "Compare close player stats and calculate per-90 rates.", duration: "Streak", difficulty: "Advanced", icon: Trophy },
   { id: "odd-one-out", name: "Odd One Out", description: "Spot the one answer that breaks the pattern.", duration: "Quick fire", difficulty: "Intermediate", icon: ShieldCheck },
 ];
 
@@ -84,34 +105,17 @@ function reportCloudError(message: string, error?: unknown) {
   window.dispatchEvent(new CustomEvent("fpl-cloud-error", { detail: message }));
 }
 
-async function saveScoreToCloud(mode: string, score: number) {
-  if (!supabase) return;
-  try {
-    const { data, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError) {
-      reportCloudError("Could not check your sign-in status. Your score is saved on this device.", sessionError);
-      return;
-    }
-    if (!data.session) return;
-
-    const { error } = await supabase.rpc("fpl_submit_score", { p_game_mode: mode, p_score: score });
-    if (error) reportCloudError("Your score is saved on this device, but could not be added to your online account.", error);
-  } catch (error) {
-    reportCloudError("Your score is saved on this device, but could not be added to your online account.", error);
-  }
-}
-
-function saveScore(mode: string, title: string, score: number) {
+function recordLocalScore(mode: string, title: string, score: number) {
   const scores = readScores();
   scores.unshift({ id: crypto.randomUUID(), mode, title, score, date: new Date().toISOString() });
   localStorage.setItem("fpl-arena-scores", JSON.stringify(scores.slice(0, 100)));
   window.dispatchEvent(new Event("fpl-scores"));
-  if (mode !== "captains-call") void saveScoreToCloud(mode, score);
 }
 
 export default function App() {
   const [view, setView] = useState<View>("home");
   const [game, setGame] = useState<GameMode | null>(null);
+  const [dailyChallenge, setDailyChallenge] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [scores, setScores] = useState<Score[]>(readScores);
@@ -155,15 +159,20 @@ export default function App() {
   }
 
   function navigate(next: View) {
-    setView(next); setGame(null); setMenuOpen(false); window.scrollTo({ top: 0 });
+    setView(next); setGame(null); setDailyChallenge(false); setMenuOpen(false); window.scrollTo({ top: 0 });
   }
 
   function play(mode: GameMode) {
+    setDailyChallenge(false);
     if (mode === "head-to-head") {
       setGame(null); setView("multiplayer"); setMenuOpen(false); window.scrollTo({ top: 0 });
       return;
     }
     setGame(mode); setView("games"); setMenuOpen(false); window.scrollTo({ top: 0 });
+  }
+
+  function startDailyChallenge() {
+    setDailyChallenge(true); setGame("trivia"); setView("games"); setMenuOpen(false); window.scrollTo({ top: 0 });
   }
 
   return (
@@ -189,9 +198,9 @@ export default function App() {
 
       <main>
         {cloudError && <div className="app-alert" role="alert"><span>{cloudError}</span><button className="text-button" onClick={() => setCloudError("")}>Dismiss</button></div>}
-        {game ? <GameShell mode={game} onExit={() => setGame(null)} /> :
+        {game ? <GameShell mode={game} dailyChallenge={dailyChallenge} onExit={() => { setGame(null); setDailyChallenge(false); }} /> :
           view === "home" ? <Home scores={scores} play={play} navigate={navigate} /> :
-          view === "daily" ? <DailyPage play={play} scores={scores} /> :
+          view === "daily" ? <DailyPage onStart={startDailyChallenge} authenticated={Boolean(sessionEmail)} onAuth={() => setAuthOpen(true)} /> :
           view === "games" ? <GamesPage play={play} /> :
           view === "multiplayer" ? <MultiplayerPage /> :
           view === "leaderboards" ? <LeaderboardPage /> :
@@ -246,22 +255,43 @@ function Home({ scores, play, navigate }: { scores: Score[]; play: (mode: GameMo
   );
 }
 
-function DailyPage({ play, scores }: { play: (mode: GameMode) => void; scores: Score[] }) {
-  const completed = scores.find((score) => score.mode === "trivia");
+function DailyPage({ onStart, authenticated, onAuth }: { onStart: () => void; authenticated: boolean; onAuth: () => void }) {
+  const [challenge, setChallenge] = useState<{ available: boolean; title: string; description: string; date: string; count: number; completed: boolean; score: number } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      if (!supabase) { setError("Supabase is not configured."); setLoading(false); return; }
+      const { data, error: loadError } = await supabase.rpc("fpl_get_daily_challenge_info");
+      if (!active) return;
+      if (loadError) { setError(loadError.message); setLoading(false); return; }
+      if (!Array.isArray(data) || typeof data[0] !== "object" || data[0] === null) { setError("The daily challenge response was invalid."); setLoading(false); return; }
+      const row = data[0] as Record<string, unknown>;
+      if (typeof row.available !== "boolean" || typeof row.title !== "string" || typeof row.description !== "string" ||
+          typeof row.challenge_date !== "string" || typeof row.question_count !== "number" ||
+          typeof row.completed !== "boolean" || typeof row.score !== "number") { setError("The daily challenge response was invalid."); setLoading(false); return; }
+      setChallenge({ available: row.available, title: row.title, description: row.description, date: row.challenge_date,
+        count: row.question_count, completed: row.completed, score: row.score });
+      setLoading(false);
+    }
+    void load();
+    return () => { active = false; };
+  }, []);
   return (
     <section className="page-container">
       <div className="page-title"><span className="eyebrow">ONE CHALLENGE EVERY DAY</span><h1>Daily challenge</h1></div>
       <div className="daily-layout">
-        <button className="daily-feature" onClick={() => play("trivia")}>
-          <div className="daily-feature-top"><span>CHALLENGE #001</span><strong>NEW</strong></div>
-          <h2>The 2022/23 Season</h2>
-          <p>Five verified questions covering FPL history and Premier League records.</p>
-          <div className="progress-dots"><span /><span /><span /><span /><span /></div>
-          <strong className="daily-play">START CHALLENGE <ChevronRight size={18} /></strong>
+        <button className="daily-feature" onClick={authenticated ? onStart : onAuth} disabled={loading || !challenge?.available || challenge.completed}>
+          <div className="daily-feature-top"><span>{challenge?.date ? `CHALLENGE · ${challenge.date}` : "DAILY CHALLENGE"}</span><strong>{challenge?.completed ? "COMPLETED" : challenge?.available ? "READY" : "UNAVAILABLE"}</strong></div>
+          <h2>{loading ? "Checking today's challenge…" : challenge?.title ?? "Daily FPL Challenge"}</h2>
+          <p>{loading ? "Loading the fixed question set." : error || challenge?.description || "No approved daily challenge is available."}</p>
+          <div className="progress-dots">{Array.from({ length: 5 }, (_, index) => <span key={index} className={index < (challenge?.count ?? 0) ? "filled" : ""} />)}</div>
+          <strong className="daily-play">{loading ? "LOADING" : challenge?.completed ? "ATTEMPT COMPLETE" : !challenge?.available ? "NO VERIFIED SET AVAILABLE" : authenticated ? "START OFFICIAL CHALLENGE" : "SIGN IN TO PLAY"} <ChevronRight size={18} /></strong>
         </button>
         <aside className="result-panel">
           <span className="eyebrow">YOUR RESULT</span>
-          {completed ? <><strong className="big-score">{completed.score}</strong><span>Personal best</span></> : <><strong className="empty-score">—</strong><span>No attempt yet</span></>}
+          {challenge?.completed ? <><strong className="big-score">{challenge.score}</strong><span>Today's official score</span></> : <><strong className="empty-score">—</strong><span>No attempt yet</span></>}
           <button className="secondary" onClick={() => navigator.share ? navigator.share({ title: "FPL Arena", url: location.href }) : navigator.clipboard.writeText(location.href)}><Share2 size={16} /> Share</button>
         </aside>
       </div>
@@ -296,6 +326,9 @@ function MultiplayerPage() {
   const [gameStarted, setGameStarted] = useState(false);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const [question, setQuestion] = useState<MultiplayerQuestion | null>(null);
+  const [answerResult, setAnswerResult] = useState<MultiplayerAnswerResult | null>(null);
+  const [answerBusy, setAnswerBusy] = useState(false);
   const [score, setScore] = useState(0);
   const [lastPoints, setLastPoints] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(MULTIPLAYER_QUESTION_SECONDS);
@@ -311,8 +344,26 @@ function MultiplayerPage() {
   const scoreRef = useRef(score);
   const scoreSavedRef = useRef(false);
   scoreRef.current = score;
-  const questions = triviaQuestions;
-  const question = questions[questionIndex];
+  const questionCount = 5;
+  const loadQuestion = useCallback(async (roomCode: string, index: number, sharedDeadline?: number) => {
+    if (!supabase) throw new Error("Multiplayer needs the Supabase connection configured for this app.");
+    const { data, error: loadError } = await supabase.rpc("fpl_get_head_to_head_round", {
+      p_room_code: roomCode, p_question_index: index,
+    });
+    if (loadError) throw new Error(loadError.message);
+    const parsed = parseMultiplayerQuestion(data);
+    if (!parsed) throw new Error("The server returned an invalid approved question.");
+    const nextDeadline = sharedDeadline ?? Date.now() + parsed.remainingMs;
+    setQuestion(parsed);
+    setRoundDeadline(nextDeadline);
+    setSecondsLeft(Math.max(0, Math.ceil((nextDeadline - Date.now()) / 1000)));
+    setSelected(null);
+    setLastPoints(0);
+    setAnswerResult(null);
+    setAnswerBusy(false);
+    resolvedQuestionRef.current = false;
+    return nextDeadline;
+  }, []);
   const sendScore = useCallback((nextScore: MultiplayerScore) => {
     const channel = channelRef.current;
     if (!channel) {
@@ -326,7 +377,38 @@ function MultiplayerPage() {
       .catch(() => setError("Your score could not be sent to your opponent. Check the room connection."));
   }, []);
 
-  const advanceRound = useCallback((roundIndex: number) => {
+  const submitMultiplayerAnswer = useCallback(async (submitted: string | null) => {
+    if (resolvedQuestionRef.current || !supabase || !activeRoom) return;
+    resolvedQuestionRef.current = true;
+    setAnswerBusy(true);
+    setSelected(submitted ?? "__timeout__");
+    const { data, error: submitError } = await supabase.rpc("fpl_submit_head_to_head_answer", {
+      p_room_code: activeRoom,
+      p_question_index: questionIndex,
+      p_player_id: playerId,
+      p_answer: submitted,
+    });
+    if (submitError) {
+      resolvedQuestionRef.current = false;
+      setAnswerBusy(false);
+      setError(submitError.message);
+      return;
+    }
+    const result = parseMultiplayerAnswer(data);
+    if (!result) {
+      resolvedQuestionRef.current = false;
+      setAnswerBusy(false);
+      setError("The server returned an invalid Head-to-Head answer.");
+      return;
+    }
+    setAnswerResult(result);
+    setLastPoints(result.points);
+    setScore(result.totalScore);
+    setAnswerBusy(false);
+    sendScore({ playerId, name: playerName.trim(), score: result.totalScore, answered: questionIndex + 1, finished: false });
+  }, [activeRoom, playerId, playerName, questionIndex, sendScore]);
+
+  const advanceRound = useCallback(async (roundIndex: number) => {
     if (lastAdvancedRoundRef.current === roundIndex) return;
     const channel = channelRef.current;
     if (!channel) {
@@ -335,10 +417,10 @@ function MultiplayerPage() {
     }
     lastAdvancedRoundRef.current = roundIndex;
     const nextIndex = roundIndex + 1;
-    if (nextIndex >= questions.length) {
+    if (nextIndex >= questionCount) {
       setComplete(true);
       setGameStarted(false);
-      sendScore({ playerId, name: playerName.trim(), score: scoreRef.current, answered: questions.length, finished: true });
+      sendScore({ playerId, name: playerName.trim(), score: scoreRef.current, answered: questionCount, finished: true });
       void channel.send({ type: "broadcast", event: "match-complete", payload: { questionIndex: nextIndex } })
         .then((status) => {
           if (status !== "ok") setError("The match result could not be sent to your opponent.");
@@ -347,19 +429,17 @@ function MultiplayerPage() {
       return;
     }
 
-    const signal = { questionIndex: nextIndex, deadline: Date.now() + MULTIPLAYER_QUESTION_SECONDS * 1000 };
+    let deadline: number;
+    try { deadline = await loadQuestion(activeRoom, nextIndex); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load the next question."); return; }
+    const signal = { questionIndex: nextIndex, deadline };
     setQuestionIndex(nextIndex);
-    setRoundDeadline(signal.deadline);
-    setSecondsLeft(MULTIPLAYER_QUESTION_SECONDS);
-    setSelected(null);
-    setLastPoints(0);
-    resolvedQuestionRef.current = false;
     void channel.send({ type: "broadcast", event: "round-start", payload: signal })
       .then((status) => {
         if (status !== "ok") setError("The next question could not be synchronized with your opponent.");
       })
       .catch(() => setError("The next question could not be synchronized with your opponent."));
-  }, [playerId, playerName, questions.length, sendScore]);
+  }, [activeRoom, loadQuestion, playerId, playerName, questionCount, sendScore]);
 
   useEffect(() => () => {
     void channelRef.current?.unsubscribe();
@@ -374,17 +454,12 @@ function MultiplayerPage() {
       setSecondsLeft(remaining);
       if (millisecondsLeft <= 0) {
         window.clearInterval(interval);
-        if (!resolvedQuestionRef.current) {
-          resolvedQuestionRef.current = true;
-          setSelected("__timeout__");
-          setLastPoints(0);
-          sendScore({ playerId, name: playerName.trim(), score: scoreRef.current, answered: questionIndex + 1, finished: false });
-        }
+        if (!resolvedQuestionRef.current) void submitMultiplayerAnswer(null);
         if (isHost) advanceRound(questionIndex);
       }
     }, 100);
     return () => window.clearInterval(interval);
-  }, [advanceRound, complete, gameStarted, isHost, playerId, playerName, questionIndex, roundDeadline, sendScore]);
+  }, [advanceRound, complete, gameStarted, isHost, questionIndex, roundDeadline, submitMultiplayerAnswer]);
 
   useEffect(() => {
     if (isHost && gameStarted && !complete && selected !== null && opponent && opponent.answered >= questionIndex + 1) {
@@ -395,7 +470,7 @@ function MultiplayerPage() {
   useEffect(() => {
     if (!complete || scoreSavedRef.current) return;
     scoreSavedRef.current = true;
-    saveScore("head-to-head", "Head-to-Head", score);
+    recordLocalScore("head-to-head", "Head-to-Head", score);
   }, [complete, score]);
 
   function connectToRoom(code: string, host: boolean) {
@@ -436,7 +511,7 @@ function MultiplayerPage() {
     channelRef.current = channel;
     channel
       .on("presence", { event: "sync" }, () => {
-        const other = Object.values(channel.presenceState()).flat()
+        const other = Object.values(channel.presenceState<{ playerId: string; name?: string }>()).flat()
           .find((presence) => presence.playerId !== playerId);
         if (!other) {
           setOpponent(null);
@@ -445,32 +520,34 @@ function MultiplayerPage() {
         setOpponent((current) => ({
           playerId: String(other.playerId),
           name: typeof other.name === "string" ? other.name : "Opponent",
-          score: current?.playerId === other.playerId ? current.score : 0,
-          answered: current?.playerId === other.playerId ? current.answered : 0,
-          finished: current?.playerId === other.playerId ? current.finished : false,
+          score: current && current.playerId === other.playerId ? current.score : 0,
+          answered: current && current.playerId === other.playerId ? current.answered : 0,
+          finished: current && current.playerId === other.playerId ? current.finished : false,
         }));
       })
       .on("broadcast", { event: "player-score" }, ({ payload }) => {
-        if (isMultiplayerScore(payload) && payload.playerId !== playerId) setOpponent(payload);
+        if (!isMultiplayerScore(payload) || payload.playerId === playerId || !supabase) return;
+        void supabase.rpc("fpl_get_head_to_head_score", { p_room_code: code, p_player_id: payload.playerId })
+          .then(({ data, error: scoreError }) => {
+            if (scoreError) { setError(scoreError.message); return; }
+            if (!Array.isArray(data) || typeof data[0] !== "object" || data[0] === null) return;
+            const row = data[0] as Record<string, unknown>;
+            if (typeof row.total_score !== "number" || typeof row.answered !== "number" || typeof row.finished !== "boolean") return;
+            setOpponent({ ...payload, score: row.total_score, answered: row.answered, finished: row.finished });
+          });
       })
       .on("broadcast", { event: "game-start" }, ({ payload }) => {
         if (!isRoundSignal(payload) || payload.questionIndex !== 0) return;
         lastAdvancedRoundRef.current = -1;
-        resolvedQuestionRef.current = false;
         setQuestionIndex(0);
-        setRoundDeadline(payload.deadline);
-        setSecondsLeft(MULTIPLAYER_QUESTION_SECONDS);
-        setSelected(null);
-        setGameStarted(true);
+        void loadQuestion(code, 0, payload.deadline).then(() => setGameStarted(true))
+          .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not load the match question."));
       })
       .on("broadcast", { event: "round-start" }, ({ payload }) => {
-        if (!isRoundSignal(payload) || payload.questionIndex <= 0 || payload.questionIndex >= questions.length) return;
-        resolvedQuestionRef.current = false;
+        if (!isRoundSignal(payload) || payload.questionIndex <= 0 || payload.questionIndex >= questionCount) return;
         setQuestionIndex(payload.questionIndex);
-        setRoundDeadline(payload.deadline);
-        setSecondsLeft(MULTIPLAYER_QUESTION_SECONDS);
-        setSelected(null);
-        setLastPoints(0);
+        void loadQuestion(code, payload.questionIndex, payload.deadline)
+          .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Could not load the match question."));
       })
       .on("broadcast", { event: "match-complete" }, () => {
         setComplete(true);
@@ -538,7 +615,7 @@ function MultiplayerPage() {
       })
       .on("presence", { event: "sync" }, () => {
         if (queueChannelRef.current !== channel) return;
-        const players = Object.values(channel.presenceState())
+        const players = Object.values(channel.presenceState<QueuePlayer>())
           .flat()
           .filter(isQueuePlayer)
           .sort((left, right) => left.queuedAt - right.queuedAt || left.queueId.localeCompare(right.queueId));
@@ -601,25 +678,7 @@ function MultiplayerPage() {
 
   function chooseAnswer(option: string) {
     if (selected !== null || resolvedQuestionRef.current) return;
-    const deadline = roundDeadline;
-    if (Date.now() >= deadline) {
-      resolvedQuestionRef.current = true;
-      setSelected("__timeout__");
-      setLastPoints(0);
-      sendScore({ playerId, name: playerName.trim(), score, answered: questionIndex + 1, finished: false });
-      return;
-    }
-    const elapsedSeconds = (Date.now() - (deadline - MULTIPLAYER_QUESTION_SECONDS * 1000)) / 1000;
-    resolvedQuestionRef.current = true;
-    const correct = option === question.answer;
-    const earned = correct
-      ? Math.max(0, MULTIPLAYER_BASE_POINTS - Math.round(elapsedSeconds * MULTIPLAYER_POINTS_LOST_PER_SECOND))
-      : 0;
-    const nextScore = score + earned;
-    setSelected(option);
-    setLastPoints(earned);
-    setScore(nextScore);
-    sendScore({ playerId, name: playerName.trim(), score: nextScore, answered: questionIndex + 1, finished: false });
+    void submitMultiplayerAnswer(option);
   }
 
   async function copyRoomCode() {
@@ -630,10 +689,13 @@ function MultiplayerPage() {
     }
   }
 
-  function startMatch() {
+  async function startMatch() {
     const channel = channelRef.current;
     if (!channel || !opponent) return;
-    const signal = { questionIndex: 0, deadline: Date.now() + MULTIPLAYER_QUESTION_SECONDS * 1000 };
+    let deadline: number;
+    try { deadline = await loadQuestion(activeRoom, 0); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not prepare approved match questions."); return; }
+    const signal = { questionIndex: 0, deadline };
     void channel.send({ type: "broadcast", event: "game-start", payload: signal })
       .then((status) => {
         if (status === "ok") {
@@ -641,8 +703,6 @@ function MultiplayerPage() {
           resolvedQuestionRef.current = false;
           scoreSavedRef.current = false;
           setQuestionIndex(0);
-          setRoundDeadline(signal.deadline);
-          setSecondsLeft(MULTIPLAYER_QUESTION_SECONDS);
           setSelected(null);
           setScore(0);
           setComplete(false);
@@ -706,18 +766,19 @@ function MultiplayerPage() {
           <button className="secondary" onClick={leaveRoom}>Leave room</button>
         </div> : <div className="multiplayer-game">
           <div className="multiplayer-scoreboard">
-            <div><span>YOU · {playerName.trim()}</span><strong>{score}</strong><small>{questionIndex + (selected ? 1 : 0)} / {questions.length} answered</small></div>
+            <div><span>YOU · {playerName.trim()}</span><strong>{score}</strong><small>{questionIndex + (selected ? 1 : 0)} / {questionCount} answered</small></div>
             <i>VS</i>
-            <div><span>{opponent?.name || "OPPONENT"}</span><strong>{opponent?.score ?? 0}</strong><small>{opponent?.answered ?? 0} / {questions.length} answered</small></div>
+            <div><span>{opponent?.name || "OPPONENT"}</span><strong>{opponent?.score ?? 0}</strong><small>{opponent?.answered ?? 0} / {questionCount} answered</small></div>
           </div>
           <div className="question-card">
             <div className="timer" role="timer" aria-label={`${secondsLeft} seconds remaining`}><span>TIME LEFT</span><strong>{secondsLeft}s</strong></div>
-            <div className="question-progress"><span>QUESTION {questionIndex + 1} OF {questions.length}</span><b>{Math.round((questionIndex / questions.length) * 100)}%</b><div><i style={{ width: `${((questionIndex + 1) / questions.length) * 100}%` }} /></div></div>
-            <span className="category-pill">{question.category}</span><h2>{question.question}</h2>
-            <div className="option-grid">{question.options.map((option) => <button key={option} className={selected ? option === question.answer ? "correct" : option === selected ? "incorrect" : "" : ""} onClick={() => chooseAnswer(option)} disabled={selected !== null}>{option}</button>)}</div>
-            {selected && <div className="answer-explanation">
-              <strong>{selected === "__timeout__" ? "Time's up · +0 points" : selected === question.answer ? `Correct · +${lastPoints} points` : "Not quite · +0 points"}</strong>
-              <p>{question.explanation}</p>
+            <div className="question-progress"><span>QUESTION {questionIndex + 1} OF {questionCount}</span><b>{Math.round((questionIndex / questionCount) * 100)}%</b><div><i style={{ width: `${((questionIndex + 1) / questionCount) * 100}%` }} /></div></div>
+            {question ? <><span className="category-pill">{question.category}</span><h2>{question.question}</h2>
+            <div className="option-grid">{question.options.map((option) => <button key={option.id} className={answerResult ? option.text === answerResult.correctAnswer ? "correct" : option.text === selected ? "incorrect" : "" : ""} onClick={() => chooseAnswer(option.text)} disabled={selected !== null || answerBusy}>{option.text}</button>)}</div></> : <p role="status">Loading this approved question…</p>}
+            {answerBusy && <p className="multiplayer-result-note" role="status">Checking your answer…</p>}
+            {selected && answerResult && <div className="answer-explanation">
+              <strong>{answerResult.timedOut ? "Time's up · +0 points" : answerResult.isCorrect ? `Correct · +${lastPoints} points` : "Not quite · +0 points"}</strong>
+              <p>{answerResult.explanation}</p>
               <p>{opponent && opponent.answered >= questionIndex + 1 ? "Both answers are in. Moving to the next question…" : "Waiting for your opponent to answer, or for the timer to end."}</p>
             </div>}
           </div>
@@ -798,120 +859,18 @@ function ProfilePage({ scores, onAuth, onSignOut, email }: { scores: Score[]; on
   );
 }
 
-function GameShell({ mode, onExit }: { mode: GameMode; onExit: () => void }) {
+function GameShell({ mode, onExit, dailyChallenge }: { mode: GameMode; onExit: () => void; dailyChallenge: boolean }) {
   const meta = gameModes.find((item) => item.id === mode)!;
   return (
     <section className="game-shell">
       <button className="game-back" onClick={onExit}><ArrowLeft size={16} /> Exit game</button>
       <div className="game-heading"><span>{meta.name}</span><h1>{meta.description}</h1></div>
-      {mode === "trivia" ? <TriviaGame /> :
-       mode === "name-10" ? <NameTenGame /> :
-       mode === "who-am-i" ? <WhoGame /> :
-       mode === "price" ? <PriceGame /> :
-       mode === "higher-lower" ? <HigherLowerGame /> :
-       mode === "odd-one-out" ? <OddOneOutGame /> :
-       mode === "captains-call" ? <CaptainsCallGame onComplete={(score) => saveScore("captains-call", "Captain's Call", score)} /> : null}
+      {mode === "form-finder"
+        ? <FormFinderGame onComplete={(score) => recordLocalScore(mode, meta.name, score)} />
+        : <QuestionBankGame mode={mode} dailyChallenge={dailyChallenge} onComplete={(score) => recordLocalScore(mode, meta.name, score)} />}
     </section>
   );
 }
-
-function TriviaGame() {
-  const [index, setIndex] = useState(0);
-  const [score, setScore] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [complete, setComplete] = useState(false);
-  const question = triviaQuestions[index];
-  function choose(option: string) {
-    if (selected) return;
-    setSelected(option);
-    if (option === question.answer) setScore((value) => value + 100);
-  }
-  function next() {
-    if (index === triviaQuestions.length - 1) {
-      const final = score + (selected === question.answer ? 0 : 0);
-      setComplete(true); saveScore("trivia", "FPL Knowledge", final);
-    } else { setIndex(index + 1); setSelected(null); }
-  }
-  if (complete) return <ResultCard score={score} title="FPL Knowledge" onRestart={() => { setIndex(0); setScore(0); setSelected(null); setComplete(false); }} />;
-  return (
-    <div className="question-card">
-      <div className="question-progress"><span>QUESTION {index + 1} OF {triviaQuestions.length}</span><b>{(index / triviaQuestions.length) * 100}%</b><div><i style={{ width: `${((index + 1) / triviaQuestions.length) * 100}%` }} /></div></div>
-      <span className="category-pill">{question.category}</span><h2>{question.question}</h2>
-      <div className="option-grid">{question.options.map((option) => <button key={option} className={selected ? option === question.answer ? "correct" : option === selected ? "incorrect" : "" : ""} onClick={() => choose(option)} disabled={Boolean(selected)}>{option}</button>)}</div>
-      {selected && <div className="answer-explanation"><strong>{selected === question.answer ? "Correct" : "Incorrect"}</strong><p>{question.explanation}</p><button className="primary" onClick={next}>{index === triviaQuestions.length - 1 ? "View result" : "Next question"} <ChevronRight size={16} /></button></div>}
-    </div>
-  );
-}
-
-function ResultCard({ score, title, onRestart }: { score: number; title: string; onRestart: () => void }) {
-  return (
-    <div className="result-card"><span className="result-trophy"><Trophy /></span><span className="eyebrow">CHALLENGE COMPLETE</span><h2>{title}</h2><strong className="result-score">{score}</strong><p>points</p><div className="result-actions"><button className="primary" onClick={onRestart}>Play again</button><button className="secondary" onClick={() => navigator.share ? navigator.share({ title: "FPL Arena", text: `I scored ${score} in ${title}!` }) : navigator.clipboard.writeText(`I scored ${score} in ${title}!`)}><Share2 size={16} /> Share result</button></div></div>
-  );
-}
-
-function NameTenGame() {
-  const item = nameTenQuestions[0];
-  const [entries, setEntries] = useState<string[]>([]);
-  const [value, setValue] = useState("");
-  const [seconds, setSeconds] = useState(60);
-  useEffect(() => { if (!seconds) return; const timer = window.setInterval(() => setSeconds((s) => Math.max(0, s - 1)), 1000); return () => window.clearInterval(timer); }, [seconds]);
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const normalized = value.trim().toLowerCase();
-    const match = item.answers.find((answer) => answer.toLowerCase() === normalized);
-    if (match && !entries.includes(match)) setEntries([...entries, match]);
-    setValue("");
-  }
-  return (
-    <div className="name-ten-card"><div className="timer"><span>TIME LEFT</span><strong>{seconds}s</strong></div><h2>{item.prompt}</h2><form onSubmit={submit}><input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Type a club name" disabled={!seconds} /><button className="primary" disabled={!seconds}>Submit</button></form><div className="answer-slots">{Array.from({ length: 10 }, (_, i) => <div className={entries[i] ? "filled" : ""} key={i}>{entries[i] || i + 1}</div>)}</div>{(!seconds || entries.length === 10) && <div className="answer-explanation"><strong>{entries.length} correct</strong><p>Accepted answers: {item.answers.join(", ")}</p><button className="primary" onClick={() => saveScore("name-10", "Name 10", entries.length * 100)}>Save score</button></div>}</div>
-  );
-}
-
-function WhoGame() {
-  const [clue, setClue] = useState(0);
-  const [guess, setGuess] = useState("");
-  const [result, setResult] = useState("");
-  const item = mysteryPlayers[0];
-  function submit(event: FormEvent) { event.preventDefault(); if (guess.trim().toLowerCase() === item.name.toLowerCase()) setResult("correct"); else setResult("incorrect"); }
-  return (
-    <div className="question-card"><span className="category-pill">MYSTERY PLAYER</span><h2>Who Am I?</h2><div className="mystery-silhouette"><Goal /></div><div className="clue-list">{item.clues.slice(0, clue + 1).map((text, i) => <div key={text}><span>{i + 1}</span><p>{text}</p></div>)}</div>{clue < item.clues.length - 1 && <button className="secondary" onClick={() => setClue(clue + 1)}>Reveal clue · {100 - clue * 20} pts</button>}<form className="guess-form" onSubmit={submit}><input value={guess} onChange={(e) => setGuess(e.target.value)} placeholder="Player name" /><button className="primary">Submit</button></form>{result && <div className="answer-explanation"><strong>{result === "correct" ? "Correct" : "Not quite"} — Jamie Vardy</strong><p>{item.explanation}</p><button className="primary" onClick={() => saveScore("who-am-i", "Who Am I?", result === "correct" ? 100 - clue * 20 : 0)}>Save result</button></div>}</div>
-  );
-}
-
-function PriceGame() {
-  const [index, setIndex] = useState(0);
-  const [guess, setGuess] = useState("");
-  const [answer, setAnswer] = useState<number | null>(null);
-  const [total, setTotal] = useState(0);
-  const item = priceQuestions[index];
-  function submit(event: FormEvent) { event.preventDefault(); const value = Number(guess); setAnswer(value); const diff = Math.abs(value - item.answer); const points = diff === 0 ? 100 : diff <= 0.1 ? 80 : diff <= 0.2 ? 60 : diff <= 0.3 ? 40 : diff <= 0.5 ? 20 : 0; setTotal(total + points); }
-  function next() { if (index === priceQuestions.length - 1) { saveScore("price", "Price is Right", total); setIndex(0); setAnswer(null); setGuess(""); setTotal(0); } else { setIndex(index + 1); setAnswer(null); setGuess(""); } }
-  return (
-    <div className="question-card"><span className="category-pill">{item.season}</span><h2>What was {item.player}'s starting FPL price?</h2><form className="price-form" onSubmit={submit}><span>£</span><input type="number" step="0.1" value={guess} onChange={(e) => setGuess(e.target.value)} disabled={answer !== null} /><span>m</span><button className="primary" disabled={answer !== null}>Submit</button></form>{answer !== null && <div className="answer-explanation"><strong>Verified answer: £{item.answer.toFixed(1)}m</strong><p>Your guess: £{answer.toFixed(1)}m · difference £{Math.abs(answer - item.answer).toFixed(1)}m</p><button className="primary" onClick={next}>{index === priceQuestions.length - 1 ? "Save score" : "Next price"}</button></div>}</div>
-  );
-}
-
-function HigherLowerGame() {
-  const [index, setIndex] = useState(0);
-  const [streak, setStreak] = useState(0);
-  const [revealed, setRevealed] = useState(false);
-  const [correct, setCorrect] = useState(false);
-  const item = higherLowerQuestions[index];
-  function choose(choice: "Higher" | "Lower") { const result = (item.correct === "Higher" && choice === "Higher") || (item.correct === "Lower" && choice === "Lower"); setCorrect(result); setStreak(result ? streak + 1 : 0); setRevealed(true); }
-  function next() { if (index === higherLowerQuestions.length - 1) saveScore("higher-lower", "Higher or Lower", streak * 100); setIndex((index + 1) % higherLowerQuestions.length); setRevealed(false); }
-  return (
-    <div className="higher-card"><div className="streak"><span>CURRENT STREAK</span><strong>{streak}</strong></div><span className="category-pill">{item.category} · {item.season}</span><div className="versus"><div><span>{item.first}</span><strong>{revealed ? item.firstValue : "?"}</strong></div><b>VS</b><div><span>{item.second}</span><strong>{revealed ? item.secondValue : "?"}</strong></div></div>{!revealed ? <div className="higher-actions"><button onClick={() => choose("Higher")}>Higher</button><button onClick={() => choose("Lower")}>Lower</button></div> : <div className="answer-explanation"><strong>{correct ? "Correct streak" : "Streak ended"}</strong><button className="primary" onClick={next}>Next comparison</button></div>}</div>
-  );
-}
-
-function OddOneOutGame() {
-  const item = oddOneOutQuestions[0];
-  const [selected, setSelected] = useState<string | null>(null);
-  return (
-    <div className="question-card"><span className="category-pill">PATTERN QUESTION</span><h2>Which club is the odd one out?</h2><div className="option-grid">{item.players.map((player) => <button key={player} className={selected ? player === item.answer ? "correct" : player === selected ? "incorrect" : "" : ""} onClick={() => setSelected(player)} disabled={Boolean(selected)}>{player}</button>)}</div>{selected && <div className="answer-explanation"><strong>{selected === item.answer ? "Correct" : "Incorrect"}</strong><p>{item.explanation}</p><button className="primary" onClick={() => saveScore("odd-one-out", "Odd One Out", selected === item.answer ? 100 : 0)}>Save result</button></div>}</div>
-  );
-}
-
 function AuthModal({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [displayName, setDisplayName] = useState("");
