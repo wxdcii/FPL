@@ -169,11 +169,15 @@ export function FormFinderGame({ onComplete }: { onComplete: (score: number) => 
     <button className="primary" onClick={() => void start()}><RotateCcw size={16} /> Play again</button>
   </div>;
 
-  return <div className="captains-call-card">
+  return <div className="captains-call-card form-finder-card">
     {round && <>
-      <div className="captains-call-topline"><span>ROUND {round.questionIndex} OF 5 · {round.season} · GW{round.startGameweek}–{round.endGameweek}</span><strong className={secondsLeft <= 5 ? "urgent" : ""}><Clock3 size={15} /> {secondsLeft}s</strong></div>
+      <div className="captains-call-topline"><span>ROUND {round.questionIndex} OF 5 · HISTORICAL FPL RUN</span><strong className={secondsLeft <= 5 ? "urgent" : ""}><Clock3 size={15} /> {secondsLeft}s</strong></div>
       <div className="captains-call-meter"><i style={{ width: `${Math.min(100, (secondsLeft / 15) * 100)}%` }} /></div>
-      <h2>Who delivered the most points across this run?</h2>
+      <div className="form-finder-run-banner" aria-label={`${round.season} Gameweeks ${round.startGameweek} through ${round.endGameweek}`}>
+        <span>{round.season} SEASON · {round.endGameweek - round.startGameweek + 1} GAMEWEEKS</span>
+        <strong>GW{round.startGameweek}<i aria-hidden="true">–</i>{round.endGameweek}</strong>
+        <small>Who scored the most FPL points across this run?</small>
+      </div>
       <div className="captains-call-options">{round.options.map((option) => {
         const actual = result?.actualPoints.find((item) => item.optionId === option.id);
         const correct = result?.correctPlayerNames.includes(option.playerName) ?? false;

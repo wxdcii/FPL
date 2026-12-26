@@ -817,7 +817,7 @@ function ProfilePage({ scores, onAuth, onSignOut, email }: { scores: Score[]; on
 function GameShell({ mode, onExit }: { mode: GameMode; onExit: () => void }) {
   const meta = gameModes.find((item) => item.id === mode)!;
   return (
-    <section className="game-shell">
+    <section className={mode === "form-finder" ? "game-shell form-finder-shell" : "game-shell"}>
       <button className="game-back" onClick={onExit}><ArrowLeft size={16} /> Exit game</button>
       <div className="game-heading"><span>{meta.name}</span><h1>{meta.description}</h1></div>
       {mode === "form-finder"
