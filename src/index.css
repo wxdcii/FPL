@@ -93,3 +93,114 @@ footer{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;min-height
 
 .admin-tabs{display:flex;gap:8px;margin:0 0 18px;border-bottom:1px solid var(--border)}.admin-tabs button{padding:11px 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--text-2);font-size:11px}.admin-tabs button.active{border-color:var(--green-2);color:var(--green-2)}.admin-question-editor{display:grid;gap:14px}.admin-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.admin-form-grid label,.admin-question-editor>label,.admin-source-fields label{display:grid;gap:6px;color:var(--text-2);font-size:10px}.admin-form-grid input,.admin-form-grid select,.admin-form-grid textarea,.admin-question-editor>label textarea,.admin-source-fields input,.admin-source-fields textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--border);border-radius:6px;background:var(--elevated);color:var(--text);font:inherit;font-size:11px}.admin-form-grid textarea,.admin-question-editor>label textarea,.admin-source-fields textarea{resize:vertical}.admin-source-fields{display:grid;gap:10px}.admin-question-editor>.primary{justify-self:start;min-height:42px}.form-finder-breakdown{display:grid;gap:7px;margin:14px 0}.form-finder-breakdown>div{display:grid;gap:5px;padding:10px 12px;border:1px solid var(--border);border-radius:6px;background:var(--elevated)}.form-finder-breakdown strong{display:flex;justify-content:space-between;font-size:11px}.form-finder-breakdown strong span{color:var(--green-2)}.form-finder-breakdown small{color:var(--text-2);font-size:9px}.question-bank-card>.primary{margin-top:12px}.name-ten-form textarea{flex:1;min-width:0;padding:12px;border:1px solid var(--border);border-radius:6px;background:var(--elevated);color:var(--text);font:inherit;font-size:12px}.name-ten-form{display:flex;align-items:stretch;gap:8px}.question-progress strong{display:flex;align-items:center;gap:5px;color:var(--green-2)}
 @media(max-width:650px){.admin-form-grid{grid-template-columns:1fr}.name-ten-form{flex-direction:column}.form-finder-breakdown strong{gap:8px;flex-direction:column}}
+
+/* Responsive layout refinements for phones and compact tablets. */
+@media (max-width: 760px) {
+  .topbar { height: 64px; padding-inline: max(14px, env(safe-area-inset-left)); }
+  .nav { display: none; position: absolute; top: 64px; left: 0; right: 0; height: auto; margin: 0; padding: 8px 14px 14px; flex-direction: column; align-items: stretch; gap: 2px; border-bottom: 1px solid var(--border); background: var(--bg-dark); box-shadow: 0 12px 20px rgba(0,0,0,.24); }
+  .nav.open { display: flex; }
+  .nav button { min-height: 46px; height: auto; text-align: left; border: 0; border-radius: 6px; padding: 0 12px; }
+  .nav button.active { border-left: 2px solid var(--green); padding-left: 10px; background: rgba(255,202,69,.07); }
+  .menu-button { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+  .play-shortcut { display: none; }
+  .hero { min-height: 410px; margin: 12px 12px 0; }
+  .hero-content { width: 100%; padding: 36px 22px; }
+  .hero h1 { max-width: 12ch; font-size: clamp(40px, 10vw, 58px); line-height: .98; letter-spacing: -2.5px; }
+  .hero p { max-width: 42ch; font-size: 14px; }
+  .hero-actions { flex-wrap: wrap; }
+  .hero-stat { right: 16px; bottom: 16px; width: 165px; }
+  .section { margin-top: 38px; padding-inline: 14px; }
+  .page-container { min-height: 0; padding: 36px 14px 56px; }
+  .game-shell { min-height: 0; padding: 24px 14px 56px; }
+  .daily-layout, .room-layout { grid-template-columns: minmax(0, 1fr); }
+  .build-xi { grid-template-columns: minmax(0, 1fr); }
+  .build-xi aside { position: static; }
+  .admin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-hero { align-items: center; flex-wrap: wrap; }
+  .multiplayer-room { padding: 14px; }
+  .multiplayer-room-top { flex-wrap: wrap; }
+  .multiplayer-room-top > div { min-width: 0; }
+  .matchmaking-panel { align-items: stretch; flex-direction: column; padding: 16px; }
+  .matchmaking-panel > .primary { width: 100%; }
+  .matchmaking-actions { align-items: stretch; flex-direction: column; }
+  .matchmaking-actions .secondary { width: 100%; }
+  .matchmaking-copy { align-items: flex-start; }
+  .leaderboard-header, .leaderboard-row { grid-template-columns: 54px minmax(0, 1fr) 82px; gap: 8px; padding-inline: 12px; }
+  .leaderboard-row > span { min-width: 0; }
+  .leaderboard-row > span b { overflow-wrap: anywhere; }
+  .leaderboard-row > b:last-child { text-align: right; }
+  .admin-table { overflow-x: auto; }
+  .admin-table > div { min-width: 440px; }
+  .admin-round-list-heading { align-items: flex-start; }
+  .admin-round-list-heading > div { display: flex; flex-wrap: wrap; gap: 7px; }
+  .admin-round-header { align-items: flex-start; flex-direction: column; }
+  .admin-round-header > div { width: 100%; flex-wrap: wrap; }
+  .admin-round-options { grid-template-columns: minmax(0, 1fr); }
+  footer { grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 30px 18px calc(30px + env(safe-area-inset-bottom)); }
+  .footer-legal { text-align: left; }
+}
+
+@media (max-width: 480px) {
+  .topbar { padding-inline: 10px; }
+  .brand { gap: 8px; }
+  .brand-mark { width: 36px; height: 36px; }
+  .header-actions { gap: 6px; }
+  .signin-button { min-height: 42px; padding-inline: 9px; }
+  .hero { min-height: 390px; margin-inline: 8px; }
+  .hero-content { padding: 30px 16px; }
+  .hero h1 { font-size: clamp(38px, 11vw, 48px); letter-spacing: -2px; }
+  .hero-actions { flex-direction: column; align-items: stretch; }
+  .hero-actions button { width: 100%; min-height: 48px; }
+  .hero-stat { display: none; }
+  .game-grid, .game-grid.large { grid-template-columns: minmax(0, 1fr); }
+  .game-card { min-height: 156px; }
+  .section-heading { align-items: flex-start; }
+  .section-heading h2, .page-title h1 { overflow-wrap: anywhere; }
+  .page-title h1 { font-size: 30px; }
+  .daily-feature { min-height: 320px; padding: 18px; }
+  .daily-feature h2 { margin-top: 52px; font-size: 32px; }
+  .game-heading h1 { font-size: 21px; }
+  .question-card, .name-ten-card, .higher-card, .captains-call-card { padding: 16px; }
+  .question-card h2, .name-ten-card h2, .captains-call-card > h2 { font-size: 21px; line-height: 1.35; overflow-wrap: anywhere; }
+  .option-grid, .captains-call-options { grid-template-columns: minmax(0, 1fr); }
+  .option-grid button, .captains-call-options button { min-height: 56px; }
+  .answer-explanation { padding: 12px; overflow-wrap: anywhere; }
+  .result-card { min-height: 350px; padding: 22px 14px; }
+  .result-actions { width: 100%; flex-direction: column; padding-inline: 18px; }
+  .result-actions button { width: 100%; }
+  .join-row { width: 100%; }
+  .join-row input { width: auto; min-width: 0; flex: 1; height: 48px; }
+  .join-row button { min-width: 82px; }
+  .multiplayer-room .players-ready { grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); gap: 6px; }
+  .multiplayer-room .players-ready > div { min-width: 0; padding: 8px 4px; overflow-wrap: anywhere; }
+  .multiplayer-scoreboard { grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); gap: 6px; }
+  .multiplayer-final-scores { grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); gap: 6px; }
+  .multiplayer-scoreboard strong, .multiplayer-final-scores strong { font-size: 21px; }
+  .profile-stats { gap: 7px; }
+  .profile-stats div { min-width: 0; padding: 12px; }
+  .profile-stats strong { font-size: 22px; }
+  .result-row { grid-template-columns: minmax(0, 1fr) 54px 72px; gap: 6px; font-size: 11px; }
+  .admin-grid, .admin-summary { grid-template-columns: minmax(0, 1fr); }
+  .admin-round { padding: 12px; }
+  .admin-tabs { overflow-x: auto; }
+  .admin-tabs button { flex: 0 0 auto; }
+  .admin-review-actions { flex-wrap: wrap; }
+  .admin-review-actions button { flex: 1 1 120px; }
+  .admin-import-card { padding: 16px; }
+  .admin-file-input { width: 100%; justify-content: center; }
+  .price-form { grid-template-columns: 20px minmax(0, 1fr) 20px minmax(0, 1fr); }
+  .price-form .primary { grid-column: 1 / -1; width: 100%; }
+  .versus { grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); gap: 5px; }
+  .versus div { min-width: 0; height: 126px; padding: 8px; text-align: center; }
+  .versus div span { overflow-wrap: anywhere; }
+  .versus div strong { font-size: 24px; }
+  .answer-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .formation { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .modal-backdrop { padding: 12px; }
+  .auth-modal { max-height: calc(100dvh - 24px); overflow-y: auto; padding: 24px 18px; }
+}
+
+@media (hover: none) {
+  .game-card:hover { transform: none; }
+}

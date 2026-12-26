@@ -182,7 +182,7 @@ export default function App() {
           <span className="brand-mark"><Goal size={23} /></span>
           <span><strong>FPL ARENA</strong><small>THINK YOU KNOW FPL?</small></span>
         </button>
-        <nav className={menuOpen ? "nav open" : "nav"} aria-label="Main navigation">
+        <nav id="main-navigation" className={menuOpen ? "nav open" : "nav"} aria-label="Main navigation">
           {([["home", "Home"], ["daily", "Daily"], ["games", "Games"], ["multiplayer", "Multiplayer"], ["leaderboards", "Leaderboards"]] as [View, string][]).map(([key, label]) =>
             <button key={key} className={view === key ? "active" : ""} onClick={() => navigate(key)}>{label}</button>
           )}
@@ -192,7 +192,7 @@ export default function App() {
           {sessionEmail
             ? <button className="profile-button" onClick={() => navigate("profile")} aria-label="Open profile">{sessionEmail.slice(0, 2).toUpperCase()}</button>
             : <button className="signin-button" onClick={() => setAuthOpen(true)}><LogIn size={15} /> Sign in</button>}
-          <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle menu">{menuOpen ? <X /> : <Menu />}</button>
+          <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen} aria-controls="main-navigation">{menuOpen ? <X /> : <Menu />}</button>
         </div>
       </header>
 
