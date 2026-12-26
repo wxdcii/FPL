@@ -307,3 +307,77 @@ footer{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;min-height
   .name-ten-form { grid-template-columns: minmax(0, 1fr); }
   .name-ten-form .primary { width: 100%; min-height: 46px; }
 }
+
+.home-hero {
+  width: min(860px, calc(100% - 40px));
+  min-height: 365px;
+  display: grid;
+  grid-template-columns: minmax(240px, .9fr) minmax(0, 1.1fr);
+  grid-template-areas: "art copy";
+  align-items: center;
+  gap: clamp(24px, 5vw, 64px);
+  margin: 36px auto 0;
+  overflow: visible;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+.home-hero::after { right: 7%; bottom: -195px; width: 390px; height: 390px; opacity: .55; pointer-events: none; }
+.home-pitch-art {
+  grid-area: art;
+  position: relative;
+  width: 100%;
+  height: 230px;
+  overflow: hidden;
+  border: 1px solid rgba(255,212,84,.19);
+  border-radius: 48% 48% 18px 18px;
+  background:
+    radial-gradient(ellipse at 50% 115%, rgba(255,202,69,.16), transparent 60%),
+    linear-gradient(145deg, rgba(24,42,33,.9), rgba(24,27,29,.92));
+  box-shadow: inset 0 0 50px rgba(0,0,0,.2);
+}
+.home-pitch-art::before, .home-pitch-art::after { position: absolute; content: ""; border: 1px solid rgba(255,245,210,.25); pointer-events: none; }
+.home-pitch-art::before { inset: 20px 18px; border-radius: 45% 45% 12px 12px; }
+.home-pitch-art::after { left: 50%; top: 20px; bottom: 20px; width: 1px; border-width: 0 0 0 1px; }
+.home-pitch-midline { position: absolute; z-index: 1; left: 18px; right: 18px; top: 50%; border-top: 1px solid rgba(255,245,210,.22); }
+.home-pitch-center-circle { position: absolute; z-index: 1; left: 50%; top: 50%; width: 74px; height: 74px; border: 1px solid rgba(255,245,210,.26); border-radius: 50%; transform: translate(-50%,-50%); }
+.home-pitch-box { position: absolute; z-index: 1; left: 50%; width: 104px; height: 36px; border: 1px solid rgba(255,245,210,.22); transform: translateX(-50%); }
+.home-pitch-box-left { top: 20px; border-top: 0; }
+.home-pitch-box-right { bottom: 20px; border-bottom: 0; }
+.home-pitch-ball { position: absolute; z-index: 2; left: 50%; top: 50%; display: grid; width: 54px; height: 54px; place-items: center; border: 1px solid rgba(255,212,84,.35); border-radius: 50%; background: #232629; box-shadow: 0 0 30px rgba(255,202,69,.18); font-size: 28px; transform: translate(-50%,-50%); }
+.home-pitch-label { position: absolute; z-index: 2; left: 50%; bottom: 32px; padding: 5px 10px; border: 1px solid rgba(255,212,84,.3); border-radius: 20px; background: rgba(24,27,29,.85); color: var(--green-2); font-size: 9px; font-weight: 800; letter-spacing: 1px; transform: translateX(-50%); }
+.home-hero-content { grid-area: copy; width: 100%; padding: 28px 0; text-align: right; }
+.home-hero-content .live-pill { width: 100%; justify-content: flex-end; margin-bottom: 15px; }
+.home-hero h1 { max-width: 13ch; margin-left: auto; font-size: clamp(38px, 5vw, 58px); line-height: 1.02; letter-spacing: -2px; }
+.home-hero p { max-width: 40ch; margin: 18px 0 22px auto; font-size: 14px; line-height: 1.75; }
+.home-hero-actions { display: grid; gap: 10px; width: min(100%, 380px); margin-left: auto; }
+.home-hero-actions button { width: 100%; min-height: 54px; font-size: 14px; }
+.home-game-section { width: min(860px, calc(100% - 40px)); margin: 28px auto 0; padding: 0 0 10px; }
+.home-game-section .section-heading { margin-bottom: 14px; }
+.home-game-section .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.home-game-section .game-card { min-height: 155px; padding: 14px; }
+.home-game-section .game-card-copy { margin-top: 11px; }
+.home-game-section .game-card-copy p { min-height: 0; }
+
+@media (max-width: 620px) {
+  .home-hero { width: min(440px, calc(100% - 32px)); min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-areas: "art" "copy"; gap: 12px; margin-top: 22px; padding-bottom: 24px; }
+  .home-pitch-art { width: min(100%, 300px); height: 145px; justify-self: center; border-radius: 90px 90px 14px 14px; }
+  .home-pitch-art::before { inset: 12px 14px; border-radius: 80px 80px 10px 10px; }
+  .home-pitch-art::after { top: 12px; bottom: 12px; }
+  .home-pitch-center-circle { width: 54px; height: 54px; }
+  .home-pitch-box { width: 82px; height: 22px; }
+  .home-pitch-box-left { top: 12px; }
+  .home-pitch-box-right { bottom: 12px; }
+  .home-pitch-ball { width: 42px; height: 42px; font-size: 22px; }
+  .home-pitch-label { bottom: 18px; font-size: 8px; }
+  .home-hero-content { padding: 5px 0 0; text-align: center; }
+  .home-hero-content .live-pill { justify-content: center; margin-bottom: 12px; font-size: 8px; letter-spacing: 1.1px; }
+  .home-hero h1 { max-width: 12ch; margin-inline: auto; font-size: clamp(34px, 9vw, 44px); line-height: 1.05; letter-spacing: -1.5px; }
+  .home-hero p { max-width: 34ch; margin: 14px auto 20px; font-size: 13px; }
+  .home-hero-actions { width: 100%; margin-inline: auto; }
+  .home-hero-actions button { min-height: 52px; }
+  .home-game-section { width: min(440px, calc(100% - 32px)); margin-top: 24px; }
+  .home-game-section .game-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-game-section .game-card { min-height: 135px; }
+}

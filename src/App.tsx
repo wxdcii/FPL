@@ -215,9 +215,16 @@ export default function App() {
 function Home({ play, navigate }: { play: (mode: GameMode) => void; navigate: (view: View) => void }) {
   return (
     <>
-      <section className="hero">
-        <div className="pitch-lines" />
-        <div className="hero-content">
+      <section className="hero home-hero">
+        <div className="home-pitch-art" aria-hidden="true">
+          <span className="home-pitch-midline" />
+          <span className="home-pitch-center-circle" />
+          <span className="home-pitch-box home-pitch-box-left" />
+          <span className="home-pitch-box home-pitch-box-right" />
+          <span className="home-pitch-ball">⚽</span>
+          <span className="home-pitch-label">FPL / PL</span>
+        </div>
+        <div className="hero-content home-hero-content">
           <div className="live-pill"><span /> FPL AND PREMIER LEAGUE QUIZ ARENA</div>
           <h1>FPL & PREMIER LEAGUE QUIZZES</h1>
           <p>Take on Fantasy Premier League and Premier League questions, challenge your friends and prove your football knowledge.</p>
@@ -228,7 +235,7 @@ function Home({ play, navigate }: { play: (mode: GameMode) => void; navigate: (v
         </div>
       </section>
 
-      <section className="section">
+      <section className="section home-game-section">
         <div className="section-heading"><div><span className="eyebrow">FPL & PREMIER LEAGUE CHALLENGES</span><h2>Choose your quiz</h2></div></div>
         <div className="game-grid">
           {gameModes.map((mode) => {
