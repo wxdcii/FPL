@@ -39,6 +39,8 @@ Open the URL printed by Vite.
 
 Users can create an account from the Sign in button. Supabase may require email confirmation depending on the project's Email provider settings. Only completed Head-to-Head matches played while signed in count toward the leaderboard. It shows each public player's match count and points; solo games and guest matches do not count.
 
+Footer social links are shown only when their matching `VITE_SOCIAL_*` URL is configured. The newsletter form is shown only when `VITE_NEWSLETTER_ENDPOINT` is set to a real endpoint that accepts `POST { "email": "..." }` and returns HTTP 409 for duplicate subscriptions.
+
 Head-to-head rooms use Supabase Realtime. Players can search the online matchmaking queue or use a private six-character room code. Both players need the same hosted app URL and an active internet connection. Each five-question match has one easy, two medium, and two hard questions, with a shared 15-second timer per question; the next question begins when both players answer or the timer expires. Correct answers start at 100 points and lose about 6 points per second (94 at one second, 70 at five seconds); timeouts and incorrect answers score zero. Signed-in players' verified match points and completed matches are stored for the leaderboard.
 
 All single-player question games use the centralized question bank. Only approved questions can be selected; answer checks and scoring run in database functions. Question editors can add sources, accepted answers, options, and progressive clues, then send records to review. The current-season import scripts build questions from official FPL API values and attach the source URL and captured data to each record.

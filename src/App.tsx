@@ -1,8 +1,9 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
-  ArrowLeft, BarChart3, ChevronRight, HelpCircle, Copy, Gauge,
-  Goal, LogIn, Menu, Search, Share2, ShieldCheck, Trophy, TrendingUp, Users, X,
+  ArrowLeft, ArrowUpRight, AtSign, BarChart3, ChevronRight, Copy, Gauge,
+  Goal, HelpCircle, Instagram, LogIn, Mail, Menu, MessageCircle, Music2, Search,
+  Share2, ShieldCheck, Trophy, TrendingUp, Users, X, Youtube, type LucideIcon,
 } from "lucide-react";
 import { supabase, supabaseConfigured } from "./lib/supabase";
 import { FormFinderGame } from "./components/FormFinderGame";
@@ -212,7 +213,7 @@ export default function App() {
           <QuestionAdminPage onAuth={() => setAuthOpen(true)} />}
       </main>
 
-      {view === "home" && <Footer navigate={navigate} />}
+      {!game && view !== "admin" && <Footer navigate={navigate} play={play} />}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>
   );
@@ -929,8 +930,127 @@ function AuthModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Footer({ navigate }: { navigate: (view: View) => void }) {
+type FooterLinkItem = { label: string; onClick: () => void };
+
+function FooterColumn({ title, items }: { title: string; items: FooterLinkItem[] }) {
   return (
-    <footer><div className="footer-brand"><div className="brand"><span className="brand-mark"><Goal /></span><span><strong>FPL ARENA</strong><small>FPL AND PREMIER LEAGUE QUIZZES</small></span></div><p>Independent Fantasy Premier League and Premier League quiz platform.</p></div><div className="footer-links"><button onClick={() => navigate("daily")}>Daily FPL challenge</button><button onClick={() => navigate("games")}>Quiz modes</button><button onClick={() => navigate("leaderboards")}>Head-to-Head leaderboard</button><button onClick={() => navigate("admin")}>Admin</button></div><div className="footer-legal"><p>Not affiliated with or endorsed by the Premier League or Fantasy Premier League.</p><span>© 2026 FPL Arena</span></div></footer>
+    <section className="footer-column">
+      <h2>{title}</h2>
+      <ul>{items.map((item) => <li key={item.label}>
+        <button type="button" className="footer-link" onClick={item.onClick}>
+          <span>{item.label}</span><ArrowUpRight size={14} aria-hidden="true" />
+        </button>
+      </li>)}</ul>
+    </section>
+  );
+}
+
+function SocialLinks() {
+  const links: { label: string; href: string; Icon: LucideIcon }[] = [
+    { label: "Instagram", href: import.meta.env.VITE_SOCIAL_INSTAGRAM ?? "", Icon: Instagram },
+    { label: "X", href: import.meta.env.VITE_SOCIAL_X ?? "", Icon: AtSign },
+    { label: "TikTok", href: import.meta.env.VITE_SOCIAL_TIKTOK ?? "", Icon: Music2 },
+    { label: "YouTube", href: import.meta.env.VITE_SOCIAL_YOUTUBE ?? "", Icon: Youtube },
+    { label: "Discord", href: import.meta.env.VITE_SOCIAL_DISCORD ?? "", Icon: MessageCircle },
+  ].filter((link) => /^https:\/\//i.test(link.href));
+
+  if (!links.length) return null;
+  return <nav className="footer-social" aria-label="FPL Arena social media">
+    {links.map(({ label, href, Icon }) => <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} title={label}>
+      <Icon size={18} aria-hidden="true" />
+    </a>)}
+  </nav>;
+}
+
+function NewsletterForm({ endpoint }: { endpoint: string }) {
+  const [email, setEmail] = useState("");
+  const [state, setState] = useState<"idle" | "loading" | "success" | "duplicate" | "error">("idle");
+
+  async function subscribe(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (state === "loading") return;
+    setState("loading");
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      if (response.status === 409) { setState("duplicate"); return; }
+      if (!response.ok) throw new Error("Subscription request failed");
+      setEmail("");
+      setState("success");
+    } catch {
+      setState("error");
+    }
+  }
+
+  const message = state === "success" ? "You're on the list. Thanks for subscribing."
+    : state === "duplicate" ? "That email is already subscribed."
+    : state === "error" ? "We couldn't save your subscription. Please try again."
+    : "";
+
+  return <section className="footer-newsletter" aria-labelledby="footer-newsletter-title">
+    <div>
+      <span className="footer-overline">THE LATEST FROM THE ARENA</span>
+      <h2 id="footer-newsletter-title">Stay Ahead of the Game.</h2>
+      <p>Get football trivia, new challenges, platform updates and exclusive FPL ARENA news.</p>
+    </div>
+    <form onSubmit={(event) => void subscribe(event)}>
+      <label className="sr-only" htmlFor="footer-newsletter-email">Email address</label>
+      <div className="footer-newsletter-controls">
+        <input id="footer-newsletter-email" type="email" autoComplete="email" placeholder="Your email address" value={email}
+          onChange={(event) => { setEmail(event.target.value); if (state !== "loading") setState("idle"); }} required />
+        <button type="submit" disabled={state === "loading"}>
+          <Mail size={16} aria-hidden="true" />{state === "loading" ? "Subscribing…" : "Subscribe"}
+        </button>
+      </div>
+      <p className={state === "error" ? "footer-newsletter-message error" : "footer-newsletter-message"} role="status" aria-live="polite">{message}</p>
+    </form>
+  </section>;
+}
+
+function Footer({ navigate, play }: { navigate: (view: View) => void; play: (mode: GameMode) => void }) {
+  const newsletterEndpoint = import.meta.env.VITE_NEWSLETTER_ENDPOINT?.trim();
+  const year = new Date().getFullYear();
+  return (
+    <footer className="site-footer">
+      <div className="site-footer-inner">
+        {newsletterEndpoint && <NewsletterForm endpoint={newsletterEndpoint} />}
+        <div className="footer-main">
+          <section className="footer-brand-block" aria-label="About FPL Arena">
+            <button className="footer-brand-lockup" type="button" onClick={() => navigate("home")} aria-label="FPL Arena home">
+              <span className="brand-mark"><Goal size={22} /></span>
+              <span><strong>FPL ARENA</strong><small>THINK FOOTBALL. PROVE YOUR KNOWLEDGE.</small></span>
+            </button>
+            <p>Your destination for football trivia, Fantasy Premier League challenges, competitive quizzes and head-to-head battles. Test your knowledge, challenge your friends and climb the leaderboard.</p>
+            <SocialLinks />
+          </section>
+
+          <FooterColumn title="Explore" items={[
+            { label: "Home", onClick: () => navigate("home") },
+            { label: "All Games", onClick: () => navigate("games") },
+            { label: "Daily Challenge", onClick: () => navigate("daily") },
+            { label: "Leaderboards", onClick: () => navigate("leaderboards") },
+            { label: "Multiplayer", onClick: () => navigate("multiplayer") },
+          ]} />
+
+          <FooterColumn title="Game Modes" items={gameModes.map((mode) => ({
+            label: mode.name,
+            onClick: () => play(mode.id),
+          }))} />
+
+          <section className="footer-column footer-platform">
+            <h2>Independent Football Platform</h2>
+            <p>FPL ARENA is an independent football trivia and gaming platform. Questions cover Fantasy Premier League, Premier League players, clubs, records and stats.</p>
+          </section>
+        </div>
+
+        <div className="footer-bottom">
+          <span>© {year} FPL ARENA. All rights reserved.</span>
+          <p>FPL ARENA is not affiliated with, endorsed by, or officially connected to the Premier League or Fantasy Premier League.</p>
+        </div>
+      </div>
+    </footer>
   );
 }
