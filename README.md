@@ -32,12 +32,13 @@ Open the URL printed by Vite.
 7. Run `supabase/fpl_question_engine.sql` in the Supabase SQL editor.
 8. Run `supabase/fpl_seed.sql` for the original starter records, then `supabase/fpl_question_bank_review.sql` to apply their source review and make the five checked multiple-choice questions available.
 9. For the full current-season question bank, temporarily enable the `http` extension in the `extensions` schema. Run `supabase/fpl_current_season_question_import.sql` and `supabase/fpl_form_finder_current_season_import.sql`, then drop the extension after both imports finish.
-10. Enable Email authentication in Supabase Authentication settings and configure the local/deployed site URL and redirect allow list.
-11. Restart `npm.cmd run dev`.
+10. Run `supabase/fpl_balanced_difficulty_rounds.sql` after the question imports to add calculation questions and balance five-question FPL Knowledge and Head-to-Head rounds: one easy, two medium, then two hard.
+11. Enable Email authentication in Supabase Authentication settings and configure the local/deployed site URL and redirect allow list.
+12. Restart `npm.cmd run dev`.
 
 Users can create an account from the Sign in button. Supabase may require email confirmation depending on the project's Email provider settings. Signed-in players' completed scores are stored in `fpl_sessions`; the leaderboard shows public profiles ranked by their total points. Guests can still play, but their scores stay on that device and are not listed globally.
 
-Head-to-head rooms use Supabase Realtime. Players can search the online matchmaking queue or use a private six-character room code. Both players need the same hosted app URL and an active internet connection. Each of the five questions has a shared 15-second timer; the next question begins when both players answer or the timer expires. Correct answers start at 100 points and lose about 6 points per second (94 at one second, 70 at five seconds); timeouts and incorrect answers score zero. Room state is live only and is not stored as match history.
+Head-to-head rooms use Supabase Realtime. Players can search the online matchmaking queue or use a private six-character room code. Both players need the same hosted app URL and an active internet connection. Each five-question match has one easy, two medium, and two hard questions, with a shared 15-second timer per question; the next question begins when both players answer or the timer expires. Correct answers start at 100 points and lose about 6 points per second (94 at one second, 70 at five seconds); timeouts and incorrect answers score zero. Room state is live only and is not stored as match history.
 
 All single-player question games use the centralized question bank. Only approved questions can be selected; answer checks and scoring run in database functions. Question editors can add sources, accepted answers, options, and progressive clues, then send records to review. The current-season import scripts build questions from official FPL API values and attach the source URL and captured data to each record.
 
