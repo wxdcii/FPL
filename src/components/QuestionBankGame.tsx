@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Clock3, RotateCcw, Trophy } from "lucide-react";
+import { ArrowRight, Check, Clock3, RotateCcw, Trophy, X } from "lucide-react";
 import { GameMode } from "../fplData";
 import { supabase } from "../lib/supabase";
 
@@ -38,6 +38,10 @@ type Phase = "ready" | "loading" | "question" | "submitting" | "revealed" | "com
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function normalizeAnswer(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
 function parseRound(value: unknown): QuestionRound | null {
@@ -216,6 +220,20 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
   const nameTenEntries = isNameTen
     ? answer.split(/[\n,;]/).map((entry) => entry.trim()).filter(Boolean).slice(0, 10)
     : [];
+  const nameTenCorrectAnswers: (string | null)[] = [];
+  if (isNameTen && revealed && result) {
+    const matched = new Set<string>();
+    for (const entry of nameTenEntries) {
+      const canonical = result.correctAnswers.find((correct) => normalizeAnswer(correct) === normalizeAnswer(entry)) ?? null;
+      const key = canonical ? normalizeAnswer(canonical) : "";
+      if (!canonical || matched.has(key)) nameTenCorrectAnswers.push(null);
+      else {
+        matched.add(key);
+        nameTenCorrectAnswers.push(canonical);
+      }
+    }
+  }
+  const nameTenFoundCount = result ? Math.min(10, Math.max(0, Math.round(result.scoreAwarded / 100))) : 0;
 
   return <div className={isNameTen ? "question-card question-bank-card name-ten-question" : "question-card question-bank-card"}>
     <div className="question-progress"><span>QUESTION {round.questionIndex} OF {round.totalRounds}</span><strong>{secondsLeft}s <Clock3 size={14} /></strong><div><i style={{ width: `${Math.min(100, (secondsLeft / round.timeLimit) * 100)}%` }} /></div></div>
@@ -225,9 +243,14 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
       <div className="name-ten-answer-grid" aria-label="Ten answer slots">
         {Array.from({ length: 10 }, (_, index) => {
           const entry = nameTenEntries[index];
-          return <div key={index} className={entry ? "name-ten-slot filled" : "name-ten-slot"}>
+          const correctAnswer = nameTenCorrectAnswers[index];
+          const isWrong = revealed && Boolean(entry) && !correctAnswer;
+          const slotClass = correctAnswer ? "name-ten-slot correct" : isWrong ? "name-ten-slot wrong" : entry ? "name-ten-slot pending" : "name-ten-slot";
+          const accessibleResult = correctAnswer ? "Correct: " + correctAnswer : isWrong ? "Incorrect answer" : entry ? "Answer entered" : "Empty answer slot";
+          return <div key={index} className={slotClass} role="listitem" aria-label={"Answer " + (index + 1) + ": " + accessibleResult}>
             <span className="name-ten-slot-number">{index + 1}</span>
-            <span className="name-ten-slot-answer">{entry || "Premier League player"}</span>
+            <span className="name-ten-slot-answer">{correctAnswer || (isWrong ? "Incorrect" : "Premier League player")}</span>
+            {revealed && entry && (correctAnswer ? <Check className="name-ten-slot-mark" size={16} aria-label="Correct" /> : <X className="name-ten-slot-mark" size={16} aria-label="Incorrect" />)}
           </div>;
         })}
       </div>
@@ -235,15 +258,21 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
     </div>}
     {isWho && <div className="clue-list">{round.clues.slice(0, visibleClues).map((clue) => <div key={clue.number}><span>{clue.number}</span><p>{clue.text}</p></div>)}</div>}
     {isWho && visibleClues < round.clueCount && phase === "question" && <button className="secondary" onClick={() => void revealClue()}>Reveal clue · {Math.max(20, 120 - (visibleClues - 1) * 20)} pts</button>}
-    {isChoice ? <div className="option-grid">{round.options.map((option) => <button key={option.id} disabled={phase !== "question"} className={revealed && result?.correctAnswers.some((value) => value.toLowerCase() === option.text.toLowerCase()) ? "correct" : ""} onClick={() => void submit(option.text)}>{option.text}</button>)}</div> :
-      <form className={isPrice ? "price-form" : isNameTen ? "name-ten-form" : "guess-form"} onSubmit={submitForm}>
+    {isChoice && <div className="option-grid">{round.options.map((option) => <button key={option.id} disabled={phase !== "question"} className={revealed && result?.correctAnswers.some((value) => value.toLowerCase() === option.text.toLowerCase()) ? "correct" : ""} onClick={() => void submit(option.text)}>{option.text}</button>)}</div>}
+    {!isChoice && (!isNameTen || !revealed) && <form className={isPrice ? "price-form" : isNameTen ? "name-ten-form" : "guess-form"} onSubmit={submitForm}>
         {isPrice && <span>£</span>}
         {isNameTen ? <textarea aria-label="Enter Premier League player answers" rows={2} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Enter players, separated by commas or new lines" disabled={phase !== "question"} /> :
           <input type={isPrice ? "number" : "text"} step={isPrice ? "0.1" : undefined} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={isPrice ? "Price in millions" : "Your answer"} disabled={phase !== "question"} />}
         {isPrice && <span>m</span>}
         <button className="primary" disabled={phase !== "question" || !answer.trim()}>Submit</button>
       </form>}
-    {revealed && result && <div className="answer-explanation">
+    {revealed && result && isNameTen ? <div className="answer-explanation name-ten-final-summary">
+      <span className={nameTenFoundCount > 0 ? "name-ten-final-mark success" : "name-ten-final-mark miss"} aria-hidden="true">
+        {nameTenFoundCount > 0 ? <Check size={19} /> : <X size={19} />}
+      </span>
+      <div><strong>{nameTenFoundCount} of 10 players found</strong><p>You earned {result.scoreAwarded} points.</p></div>
+      <button className="primary" onClick={() => void start()}><RotateCcw size={16} /> Play again</button>
+    </div> : revealed && result && <div className="answer-explanation">
       <strong>{result.timedOut ? "Time's up" : result.isCorrect ? "Correct" : "Not quite"}</strong>
       {result.correctAnswers.length > 0 && <p>Accepted answer{result.correctAnswers.length === 1 ? "" : "s"}: {result.correctAnswers.join(", ")}</p>}
       {result.explanation && <p>{result.explanation}</p>}

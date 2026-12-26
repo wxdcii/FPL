@@ -423,9 +423,11 @@ begin
       v_score := 100 + greatest(0, 30 - floor(v_response_ms / 500.0)::integer) + least(20, v_streak * 5);
     end if;
   end if;
-  select coalesce(array_agg(answers.canonical_answer order by answers.canonical_answer), array[]::text[])
-  into v_correct_values
-  from (select distinct a.canonical_answer from public.fpl_answers a where a.question_id = v_question.id) answers;
+  if v_question.game_mode <> 'name-10' then
+    select coalesce(array_agg(answers.canonical_answer order by answers.canonical_answer), array[]::text[])
+    into v_correct_values
+    from (select distinct a.canonical_answer from public.fpl_answers a where a.question_id = v_question.id) answers;
+  end if;
 
   update public.fpl_bank_session_items i
   set answered_at = clock_timestamp(), is_correct = v_correct, points_awarded = v_score
