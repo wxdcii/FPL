@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   ArrowLeft, BarChart3, ChevronRight, HelpCircle, Copy, Gauge,
-  Goal, LogIn, Menu, Plus, Search, Share2, ShieldCheck, Trophy, TrendingUp, Users, X,
+  Goal, LogIn, Menu, Search, Share2, ShieldCheck, Trophy, TrendingUp, Users, X,
 } from "lucide-react";
 import { supabase, supabaseConfigured } from "./lib/supabase";
 import { FormFinderGame } from "./components/FormFinderGame";
@@ -193,7 +193,6 @@ export default function App() {
           )}
         </nav>
         <div className="header-actions">
-          <button className="play-shortcut" onClick={() => play("trivia")}><Plus size={16} /> Play</button>
           {sessionEmail
             ? <button className="profile-button" onClick={() => navigate("profile")} aria-label="Open profile">{sessionEmail.slice(0, 2).toUpperCase()}</button>
             : <button className="signin-button" onClick={() => setAuthOpen(true)}><LogIn size={15} /> Sign in</button>}
