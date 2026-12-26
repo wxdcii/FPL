@@ -120,6 +120,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [scores, setScores] = useState<Score[]>(readScores);
   const [sessionEmail, setSessionEmail] = useState("");
+  const [sessionUserId, setSessionUserId] = useState("");
   const [cloudError, setCloudError] = useState("");
 
   useEffect(() => {
@@ -133,10 +134,14 @@ export default function App() {
     if (supabase) {
       void supabase.auth.getSession().then(({ data, error }) => {
         if (error) reportCloudError("Could not check your sign-in status.", error);
-        else setSessionEmail(data.session?.user.email || "");
+        else {
+          setSessionEmail(data.session?.user.email || "");
+          setSessionUserId(data.session?.user.id || "");
+        }
       }).catch((error: unknown) => reportCloudError("Could not check your sign-in status.", error));
       const { data } = supabase.auth.onAuthStateChange((_event, session) => {
         setSessionEmail(session?.user.email || "");
+        setSessionUserId(session?.user.id || "");
         setCloudError("");
       });
       return () => {
@@ -202,7 +207,7 @@ export default function App() {
           view === "home" ? <Home play={play} navigate={navigate} /> :
           view === "daily" ? <DailyPage onStart={startDailyChallenge} authenticated={Boolean(sessionEmail)} onAuth={() => setAuthOpen(true)} /> :
           view === "games" ? <GamesPage play={play} /> :
-          view === "multiplayer" ? <MultiplayerPage /> :
+          view === "multiplayer" ? <MultiplayerPage userId={sessionUserId} /> :
           view === "leaderboards" ? <LeaderboardPage /> :
           view === "profile" ? <ProfilePage scores={scores} onAuth={() => setAuthOpen(true)} onSignOut={signOut} email={sessionEmail} /> :
           <QuestionAdminPage onAuth={() => setAuthOpen(true)} />}
@@ -307,7 +312,7 @@ function GamesPage({ play }: { play: (mode: GameMode) => void }) {
   );
 }
 
-function MultiplayerPage() {
+function MultiplayerPage({ userId }: { userId: string }) {
   const [playerName, setPlayerName] = useState(() => localStorage.getItem("fpl-arena-player-name") || "Manager");
   const [joinCode, setJoinCode] = useState("");
   const [activeRoom, setActiveRoom] = useState("");
@@ -328,7 +333,8 @@ function MultiplayerPage() {
   const [secondsLeft, setSecondsLeft] = useState(MULTIPLAYER_QUESTION_SECONDS);
   const [roundDeadline, setRoundDeadline] = useState(0);
   const [complete, setComplete] = useState(false);
-  const playerId = useState(() => crypto.randomUUID())[0];
+  const guestPlayerId = useState(() => crypto.randomUUID())[0];
+  const playerId = userId || guestPlayerId;
   const channelRef = useRef<RealtimeChannel | null>(null);
   const queueChannelRef = useRef<RealtimeChannel | null>(null);
   const proposedMatchRef = useRef("");
@@ -830,13 +836,13 @@ function LeaderboardPage() {
 
   return (
     <section className="page-container">
-      <div className="page-title"><span className="eyebrow">GLOBAL RANKINGS</span><h1>Leaderboards</h1></div>
+      <div className="page-title"><span className="eyebrow">HEAD-TO-HEAD RANKINGS</span><h1>Head-to-Head leaderboard</h1></div>
       <div className="leaderboard">
-        <div className="leaderboard-header"><span>Rank</span><span>Manager · games played</span><span>Total points</span></div>
+        <div className="leaderboard-header"><span>Rank</span><span>Player · matches played</span><span>Points</span></div>
         {loading ? <div className="empty-leaderboard"><p>Loading online rankings…</p></div> :
           error ? <div className="empty-leaderboard"><Trophy /><h3>Leaderboard unavailable</h3><p>{error}</p><button className="secondary" onClick={() => setRefreshKey((key) => key + 1)}>Try again</button></div> :
-          entries.length ? entries.map((entry) => <div className="leaderboard-row" key={entry.user_id}><strong>#{entry.rank_position}</strong><span><b>{entry.display_name}</b><small>{entry.games_played} {entry.games_played === 1 ? "game" : "games"} · best {entry.best_score}</small></span><b>{entry.total_points}</b></div>) :
-            <div className="empty-leaderboard"><Trophy /><h3>No scores yet</h3><p>Sign in and finish a game to join the global leaderboard.</p></div>}
+          entries.length ? entries.map((entry) => <div className="leaderboard-row" key={entry.user_id}><strong>#{entry.rank_position}</strong><span><b>{entry.display_name}</b><small>{entry.games_played} {entry.games_played === 1 ? "match played" : "matches played"}</small></span><b>{entry.total_points}</b></div>) :
+            <div className="empty-leaderboard"><Trophy /><h3>No Head-to-Head scores yet</h3><p>Sign in and finish a multiplayer match to join the leaderboard.</p></div>}
       </div>
     </section>
   );

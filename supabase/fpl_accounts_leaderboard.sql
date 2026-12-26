@@ -138,11 +138,13 @@ as $$
       count(session.id)::integer as games,
       coalesce(max(session.total_score), 0)::integer as best
     from public.fpl_profiles as profile
-    left join public.fpl_sessions as session
+    join public.fpl_sessions as session
       on session.user_id = profile.id
       and session.status = 'completed'
+      and session.game_mode = 'head-to-head'
     where profile.is_public
     group by profile.id, profile.username, profile.display_name
+    having count(session.id) > 0
   )
   select
     row_number() over (order by player_totals.points desc, player_totals.best desc, player_totals.display_name)::integer,
