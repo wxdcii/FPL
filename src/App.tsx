@@ -183,7 +183,7 @@ export default function App() {
           <span><strong>FPL ARENA</strong><small>THINK YOU KNOW FPL?</small></span>
         </button>
         <nav id="main-navigation" className={menuOpen ? "nav open" : "nav"} aria-label="Main navigation">
-          {([["home", "Home"], ["daily", "Daily"], ["games", "Games"], ["multiplayer", "Multiplayer"], ["leaderboards", "Leaderboards"]] as [View, string][]).map(([key, label]) =>
+          {([["home", "Home"], ["games", "Games"], ["multiplayer", "Multiplayer"], ["leaderboards", "Leaderboards"]] as [View, string][]).map(([key, label]) =>
             <button key={key} className={view === key ? "active" : ""} onClick={() => navigate(key)}>{label}</button>
           )}
         </nav>
@@ -199,7 +199,7 @@ export default function App() {
       <main>
         {cloudError && <div className="app-alert" role="alert"><span>{cloudError}</span><button className="text-button" onClick={() => setCloudError("")}>Dismiss</button></div>}
         {game ? <GameShell mode={game} dailyChallenge={dailyChallenge} onExit={() => { setGame(null); setDailyChallenge(false); }} /> :
-          view === "home" ? <Home scores={scores} play={play} navigate={navigate} /> :
+          view === "home" ? <Home play={play} navigate={navigate} /> :
           view === "daily" ? <DailyPage onStart={startDailyChallenge} authenticated={Boolean(sessionEmail)} onAuth={() => setAuthOpen(true)} /> :
           view === "games" ? <GamesPage play={play} /> :
           view === "multiplayer" ? <MultiplayerPage /> :
@@ -214,8 +214,7 @@ export default function App() {
   );
 }
 
-function Home({ scores, play, navigate }: { scores: Score[]; play: (mode: GameMode) => void; navigate: (view: View) => void }) {
-  const latest = scores[0];
+function Home({ play, navigate }: { play: (mode: GameMode) => void; navigate: (view: View) => void }) {
   return (
     <>
       <section className="hero">
@@ -228,11 +227,6 @@ function Home({ scores, play, navigate }: { scores: Score[]; play: (mode: GameMo
             <button className="primary" onClick={() => play("head-to-head")}>Play against an opponent <Users size={17} /></button>
             <button className="secondary" onClick={() => navigate("multiplayer")}>Challenge a friend <Users size={17} /></button>
           </div>
-        </div>
-        <div className="hero-stat">
-          <span>YOUR PERSONAL BEST</span>
-          <strong>{latest?.score ?? "—"}</strong>
-          <small>{latest ? latest.title : "Complete a game to set one"}</small>
         </div>
       </section>
 
