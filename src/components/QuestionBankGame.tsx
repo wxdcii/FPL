@@ -213,17 +213,32 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
   const isPrice = mode === "price";
   const isChoice = round.options.length > 0 && !isNameTen && !isWho && !isPrice;
   const revealed = phase === "revealed";
+  const nameTenEntries = isNameTen
+    ? answer.split(/[\n,;]/).map((entry) => entry.trim()).filter(Boolean).slice(0, 10)
+    : [];
 
-  return <div className="question-card question-bank-card">
+  return <div className={isNameTen ? "question-card question-bank-card name-ten-question" : "question-card question-bank-card"}>
     <div className="question-progress"><span>QUESTION {round.questionIndex} OF {round.totalRounds}</span><strong>{secondsLeft}s <Clock3 size={14} /></strong><div><i style={{ width: `${Math.min(100, (secondsLeft / round.timeLimit) * 100)}%` }} /></div></div>
     <span className="category-pill">{round.category} · {round.difficulty}{round.season ? ` · ${round.season}` : ""}{round.gameweek ? ` · GW${round.gameweek}` : ""}</span>
     <h2>{round.questionText}</h2>
+    {isNameTen && <div className="name-ten-answer-area">
+      <div className="name-ten-answer-grid" aria-label="Ten answer slots">
+        {Array.from({ length: 10 }, (_, index) => {
+          const entry = nameTenEntries[index];
+          return <div key={index} className={entry ? "name-ten-slot filled" : "name-ten-slot"}>
+            <span className="name-ten-slot-number">{index + 1}</span>
+            <span className="name-ten-slot-answer">{entry || "Premier League player"}</span>
+          </div>;
+        })}
+      </div>
+      <p className="name-ten-answer-count" aria-live="polite">{nameTenEntries.length} of 10 answers entered</p>
+    </div>}
     {isWho && <div className="clue-list">{round.clues.slice(0, visibleClues).map((clue) => <div key={clue.number}><span>{clue.number}</span><p>{clue.text}</p></div>)}</div>}
     {isWho && visibleClues < round.clueCount && phase === "question" && <button className="secondary" onClick={() => void revealClue()}>Reveal clue · {Math.max(20, 120 - (visibleClues - 1) * 20)} pts</button>}
     {isChoice ? <div className="option-grid">{round.options.map((option) => <button key={option.id} disabled={phase !== "question"} className={revealed && result?.correctAnswers.some((value) => value.toLowerCase() === option.text.toLowerCase()) ? "correct" : ""} onClick={() => void submit(option.text)}>{option.text}</button>)}</div> :
       <form className={isPrice ? "price-form" : isNameTen ? "name-ten-form" : "guess-form"} onSubmit={submitForm}>
         {isPrice && <span>£</span>}
-        {isNameTen ? <textarea rows={4} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Enter up to ten answers, one per line" disabled={phase !== "question"} /> :
+        {isNameTen ? <textarea aria-label="Enter Premier League player answers" rows={2} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="Enter players, separated by commas or new lines" disabled={phase !== "question"} /> :
           <input type={isPrice ? "number" : "text"} step={isPrice ? "0.1" : undefined} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={isPrice ? "Price in millions" : "Your answer"} disabled={phase !== "question"} />}
         {isPrice && <span>m</span>}
         <button className="primary" disabled={phase !== "question" || !answer.trim()}>Submit</button>
