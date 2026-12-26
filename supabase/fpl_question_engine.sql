@@ -418,7 +418,7 @@ begin
     if v_question.game_mode = 'name-10' then
       v_score := least(v_correct_count, 10) * 100;
     elsif v_question.game_mode = 'who-am-i' then
-      v_score := greatest(20, 120 - (greatest(1, least(v_item.hints_revealed, 5)) - 1) * 20);
+      v_score := greatest(20, 100 - (greatest(1, least(v_item.hints_revealed, 5)) - 1) * 20);
     else
       v_score := 100 + greatest(0, 30 - floor(v_response_ms / 500.0)::integer) + least(20, v_streak * 5);
     end if;

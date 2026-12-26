@@ -312,6 +312,14 @@ footer{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;min-height
 .name-ten-final-mark { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; }
 .name-ten-final-mark.success { background: rgba(88,210,142,.15); color: #8ce4ad; }
 .name-ten-final-mark.miss { background: rgba(239,106,106,.12); color: #ff8c8c; }
+.who-clue-stage { min-height: 220px; display: flex; flex-direction: column; justify-content: center; margin: 18px 0; padding: 22px; border: 1px solid rgba(255,202,69,.3); border-radius: 12px; background: radial-gradient(ellipse at center, rgba(255,202,69,.09), rgba(21,26,23,.28) 72%); }
+.who-clue-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; color: var(--green-2); font-size: 10px; letter-spacing: .08em; }
+.who-clue-meta strong { display: grid; justify-items: end; gap: 4px; text-align: right; }
+.who-clue-meta small { color: var(--muted); font-size: 9px; letter-spacing: .04em; }
+.who-clue-stage .clue-list { display: grid; place-items: center; flex: 1; margin: 18px 0 0; text-align: center; }
+.who-clue-stage .clue-list > div { display: grid; justify-items: center; gap: 12px; width: 100%; margin: 0; }
+.who-clue-stage .clue-list > div > span { width: 34px; height: 34px; font-size: 12px; }
+.who-clue-stage .clue-list p { max-width: 600px; margin: 0; color: var(--text); font-size: clamp(22px, 3vw, 32px); font-weight: 650; line-height: 1.35; }
 @media (max-width: 480px) {
   .name-ten-answer-grid { gap: 6px; }
   .name-ten-slot { min-height: 48px; gap: 7px; padding: 6px 7px; }
@@ -321,6 +329,8 @@ footer{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;min-height
   .name-ten-form .primary { width: 100%; min-height: 46px; }
   .name-ten-final-summary { grid-template-columns: 36px minmax(0, 1fr); gap: 9px; }
   .name-ten-final-summary > .primary { grid-column: 1 / -1; width: 100%; }
+  .who-clue-stage { min-height: 190px; padding: 16px; }
+  .who-clue-stage .clue-list p { font-size: 22px; }
 }
 
 .home-hero {

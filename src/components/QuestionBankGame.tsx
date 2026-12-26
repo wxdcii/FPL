@@ -105,6 +105,7 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
   const [deadline, setDeadline] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [visibleClues, setVisibleClues] = useState(1);
+  const [clueSecondsLeft, setClueSecondsLeft] = useState(10);
   const [error, setError] = useState("");
   const answerLock = useRef(false);
   const completionLock = useRef(false);
@@ -124,6 +125,7 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
     setAnswer("");
     setResult(null);
     setVisibleClues(1);
+    setClueSecondsLeft(10);
     answerLock.current = false;
     setPhase("question");
   }, []);
@@ -147,7 +149,7 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
     }
   }, [round, sessionId]);
 
-  async function revealClue() {
+  const revealClue = useCallback(async () => {
     if (!supabase || !sessionId || phase !== "question") return;
     const { data, error: clueError } = await supabase.rpc("fpl_reveal_question_clue", { p_session_id: sessionId });
     if (clueError) { setError(clueError.message); setPhase("error"); return; }
@@ -158,7 +160,20 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
     const clue = { number: data[0].clue_number, text: data[0].clue_text };
     setRound((current) => current ? { ...current, clues: [...current.clues, clue], clueCount: data[0].total_clues as number } : current);
     setVisibleClues((count) => count + 1);
-  }
+    setClueSecondsLeft(10);
+  }, [phase, sessionId]);
+
+  useEffect(() => {
+    if (phase !== "question" || mode !== "who-am-i" || !round || visibleClues >= round.clueCount) return;
+    const timer = window.setInterval(() => setClueSecondsLeft((remaining) => Math.max(0, remaining - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [mode, phase, round, visibleClues]);
+
+  useEffect(() => {
+    if (phase !== "question" || mode !== "who-am-i" || !round || visibleClues >= round.clueCount) return;
+    const timer = window.setTimeout(() => void revealClue(), 10000);
+    return () => window.clearTimeout(timer);
+  }, [mode, phase, round, visibleClues, revealClue]);
 
   useEffect(() => {
     if (phase !== "question" || !deadline) return;
@@ -256,8 +271,10 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
       </div>
       <p className="name-ten-answer-count" aria-live="polite">{nameTenEntries.length} of 10 answers entered</p>
     </div>}
-    {isWho && <div className="clue-list">{round.clues.slice(0, visibleClues).map((clue) => <div key={clue.number}><span>{clue.number}</span><p>{clue.text}</p></div>)}</div>}
-    {isWho && visibleClues < round.clueCount && phase === "question" && <button className="secondary" onClick={() => void revealClue()}>Reveal clue · {Math.max(20, 120 - (visibleClues - 1) * 20)} pts</button>}
+    {isWho && <div className="who-clue-stage">
+      <div className="who-clue-meta"><span>CLUE {round.clues[Math.min(visibleClues, round.clues.length) - 1]?.number ?? visibleClues} OF {round.clueCount}</span><strong>{visibleClues < round.clueCount && phase === "question" ? <>NEXT CLUE IN {clueSecondsLeft}s</> : "FINAL CLUE"}<small>{Math.max(20, 100 - (visibleClues - 1) * 20)} POINTS</small></strong></div>
+      <div className="clue-list">{round.clues.slice(Math.max(0, visibleClues - 1), visibleClues).map((clue) => <div key={clue.number}><span>{clue.number}</span><p>{clue.text}</p></div>)}</div>
+    </div>}
     {isChoice && <div className="option-grid">{round.options.map((option) => <button key={option.id} disabled={phase !== "question"} className={revealed && result?.correctAnswers.some((value) => value.toLowerCase() === option.text.toLowerCase()) ? "correct" : ""} onClick={() => void submit(option.text)}>{option.text}</button>)}</div>}
     {!isChoice && (!isNameTen || !revealed) && <form className={isPrice ? "price-form" : isNameTen ? "name-ten-form" : "guess-form"} onSubmit={submitForm}>
         {isPrice && <span>£</span>}
