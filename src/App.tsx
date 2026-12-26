@@ -1,9 +1,9 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
-  ArrowLeft, ArrowUpRight, AtSign, BarChart3, ChevronRight, Copy, Gauge,
+  ArrowLeft, ArrowUpRight, AtSign, BarChart3, Copy, Gauge,
   Goal, HelpCircle, Instagram, LogIn, Mail, Menu, MessageCircle, Music2, Search,
-  Share2, ShieldCheck, Trophy, TrendingUp, Users, X, Youtube, type LucideIcon,
+  ShieldCheck, Trophy, TrendingUp, Users, X, Youtube, type LucideIcon,
 } from "lucide-react";
 import { supabase, supabaseConfigured } from "./lib/supabase";
 import { FormFinderGame } from "./components/FormFinderGame";
@@ -11,7 +11,7 @@ import { QuestionAdminPage } from "./components/QuestionAdminPage";
 import { QuestionBankGame } from "./components/QuestionBankGame";
 import { GameMode } from "./fplData";
 
-type View = "home" | "daily" | "games" | "multiplayer" | "leaderboards" | "profile" | "admin";
+type View = "home" | "games" | "multiplayer" | "leaderboards" | "profile" | "admin";
 type Score = { id: string; mode: string; score: number; date: string; title: string };
 type LeaderboardEntry = { rank_position: number; user_id: string; username: string; display_name: string; total_points: number; games_played: number; best_score: number };
 type MultiplayerScore = { playerId: string; name: string; score: number; answered: number; finished: boolean };
@@ -116,7 +116,6 @@ function recordLocalScore(mode: string, title: string, score: number) {
 export default function App() {
   const [view, setView] = useState<View>("home");
   const [game, setGame] = useState<GameMode | null>(null);
-  const [dailyChallenge, setDailyChallenge] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [scores, setScores] = useState<Score[]>(readScores);
@@ -165,20 +164,15 @@ export default function App() {
   }
 
   function navigate(next: View) {
-    setView(next); setGame(null); setDailyChallenge(false); setMenuOpen(false); window.scrollTo({ top: 0 });
+    setView(next); setGame(null); setMenuOpen(false); window.scrollTo({ top: 0 });
   }
 
   function play(mode: GameMode) {
-    setDailyChallenge(false);
     if (mode === "head-to-head") {
       setGame(null); setView("multiplayer"); setMenuOpen(false); window.scrollTo({ top: 0 });
       return;
     }
     setGame(mode); setView("games"); setMenuOpen(false); window.scrollTo({ top: 0 });
-  }
-
-  function startDailyChallenge() {
-    setDailyChallenge(true); setGame("trivia"); setView("games"); setMenuOpen(false); window.scrollTo({ top: 0 });
   }
 
   return (
@@ -203,9 +197,8 @@ export default function App() {
 
       <main>
         {cloudError && <div className="app-alert" role="alert"><span>{cloudError}</span><button className="text-button" onClick={() => setCloudError("")}>Dismiss</button></div>}
-        {game ? <GameShell mode={game} dailyChallenge={dailyChallenge} onExit={() => { setGame(null); setDailyChallenge(false); }} /> :
+        {game ? <GameShell mode={game} onExit={() => setGame(null)} /> :
           view === "home" ? <Home play={play} navigate={navigate} /> :
-          view === "daily" ? <DailyPage onStart={startDailyChallenge} authenticated={Boolean(sessionEmail)} onAuth={() => setAuthOpen(true)} /> :
           view === "games" ? <GamesPage play={play} /> :
           view === "multiplayer" ? <MultiplayerPage userId={sessionUserId} /> :
           view === "leaderboards" ? <LeaderboardPage /> :
@@ -253,51 +246,6 @@ function Home({ play, navigate }: { play: (mode: GameMode) => void; navigate: (v
     </>
   );
 }
-
-function DailyPage({ onStart, authenticated, onAuth }: { onStart: () => void; authenticated: boolean; onAuth: () => void }) {
-  const [challenge, setChallenge] = useState<{ available: boolean; title: string; description: string; date: string; count: number; completed: boolean; score: number } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      if (!supabase) { setError("Supabase is not configured."); setLoading(false); return; }
-      const { data, error: loadError } = await supabase.rpc("fpl_get_daily_challenge_info");
-      if (!active) return;
-      if (loadError) { setError(loadError.message); setLoading(false); return; }
-      if (!Array.isArray(data) || typeof data[0] !== "object" || data[0] === null) { setError("The daily challenge response was invalid."); setLoading(false); return; }
-      const row = data[0] as Record<string, unknown>;
-      if (typeof row.available !== "boolean" || typeof row.title !== "string" || typeof row.description !== "string" ||
-          typeof row.challenge_date !== "string" || typeof row.question_count !== "number" ||
-          typeof row.completed !== "boolean" || typeof row.score !== "number") { setError("The daily challenge response was invalid."); setLoading(false); return; }
-      setChallenge({ available: row.available, title: row.title, description: row.description, date: row.challenge_date,
-        count: row.question_count, completed: row.completed, score: row.score });
-      setLoading(false);
-    }
-    void load();
-    return () => { active = false; };
-  }, []);
-  return (
-    <section className="page-container">
-      <div className="page-title"><span className="eyebrow">ONE CHALLENGE EVERY DAY</span><h1>Daily FPL challenge</h1></div>
-      <div className="daily-layout">
-        <button className="daily-feature" onClick={authenticated ? onStart : onAuth} disabled={loading || !challenge?.available || challenge.completed}>
-          <div className="daily-feature-top"><span>{challenge?.date ? `CHALLENGE · ${challenge.date}` : "DAILY CHALLENGE"}</span><strong>{challenge?.completed ? "COMPLETED" : challenge?.available ? "READY" : "UNAVAILABLE"}</strong></div>
-          <h2>{loading ? "Checking today's challenge…" : challenge?.title ?? "Daily FPL Challenge"}</h2>
-          <p>{loading ? "Loading the fixed question set." : error || challenge?.description || "No approved daily challenge is available."}</p>
-          <div className="progress-dots">{Array.from({ length: 5 }, (_, index) => <span key={index} className={index < (challenge?.count ?? 0) ? "filled" : ""} />)}</div>
-          <strong className="daily-play">{loading ? "LOADING" : challenge?.completed ? "ATTEMPT COMPLETE" : !challenge?.available ? "NO VERIFIED SET AVAILABLE" : authenticated ? "START OFFICIAL CHALLENGE" : "SIGN IN TO PLAY"} <ChevronRight size={18} /></strong>
-        </button>
-        <aside className="result-panel">
-          <span className="eyebrow">YOUR RESULT</span>
-          {challenge?.completed ? <><strong className="big-score">{challenge.score}</strong><span>Today's official score</span></> : <><strong className="empty-score">—</strong><span>No attempt yet</span></>}
-          <button className="secondary" onClick={() => navigator.share ? navigator.share({ title: "FPL Arena", url: location.href }) : navigator.clipboard.writeText(location.href)}><Share2 size={16} /> Share</button>
-        </aside>
-      </div>
-    </section>
-  );
-}
-
 function GamesPage({ play }: { play: (mode: GameMode) => void }) {
   return (
     <section className="page-container">
@@ -853,13 +801,13 @@ function ProfilePage({ scores, onAuth, onSignOut, email }: { scores: Score[]; on
   return (
     <section className="page-container profile-page">
       <div className="profile-hero"><div className="large-avatar">{email ? email.slice(0, 2).toUpperCase() : "G"}</div><div><span className="eyebrow">FPL ARENA MANAGER</span><h1>{email ? email.split("@")[0] : "Guest manager"}</h1><p>{email || "Sign in to save your profile"}</p></div>{email ? <button className="secondary" onClick={onSignOut}>Sign out</button> : <button className="primary" onClick={onAuth}><LogIn size={16} /> Sign in</button>}</div>
-      <div className="profile-stats"><div><span>Games played</span><strong>{scores.length}</strong></div><div><span>Total score</span><strong>{total}</strong></div><div><span>Personal best</span><strong>{scores[0]?.score ?? 0}</strong></div><div><span>Daily streak</span><strong>{scores.length ? 1 : 0}</strong></div></div>
+      <div className="profile-stats"><div><span>Games played</span><strong>{scores.length}</strong></div><div><span>Total score</span><strong>{total}</strong></div><div><span>Personal best</span><strong>{scores[0]?.score ?? 0}</strong></div></div>
       <div className="recent-results"><div className="section-heading"><h2>Recent results</h2></div>{scores.length ? scores.slice(0, 8).map((score) => <div className="result-row" key={score.id}><span>{score.title}</span><b>{score.score}</b><small>{new Date(score.date).toLocaleDateString()}</small></div>) : <div className="empty-leaderboard"><BarChart3 /><h3>No results recorded</h3></div>}</div>
     </section>
   );
 }
 
-function GameShell({ mode, onExit, dailyChallenge }: { mode: GameMode; onExit: () => void; dailyChallenge: boolean }) {
+function GameShell({ mode, onExit }: { mode: GameMode; onExit: () => void }) {
   const meta = gameModes.find((item) => item.id === mode)!;
   return (
     <section className="game-shell">
@@ -867,7 +815,7 @@ function GameShell({ mode, onExit, dailyChallenge }: { mode: GameMode; onExit: (
       <div className="game-heading"><span>{meta.name}</span><h1>{meta.description}</h1></div>
       {mode === "form-finder"
         ? <FormFinderGame onComplete={(score) => recordLocalScore(mode, meta.name, score)} />
-        : <QuestionBankGame mode={mode} dailyChallenge={dailyChallenge} onComplete={(score) => recordLocalScore(mode, meta.name, score)} />}
+        : <QuestionBankGame mode={mode} onComplete={(score) => recordLocalScore(mode, meta.name, score)} />}
     </section>
   );
 }
@@ -1030,7 +978,6 @@ function Footer({ navigate, play }: { navigate: (view: View) => void; play: (mod
           <FooterColumn title="Explore" items={[
             { label: "Home", onClick: () => navigate("home") },
             { label: "All Games", onClick: () => navigate("games") },
-            { label: "Daily Challenge", onClick: () => navigate("daily") },
             { label: "Leaderboards", onClick: () => navigate("leaderboards") },
             { label: "Multiplayer", onClick: () => navigate("multiplayer") },
           ]} />

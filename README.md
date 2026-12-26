@@ -4,7 +4,6 @@ FPL Arena is an independent, fan-made Fantasy Premier League knowledge platform.
 
 ## Features
 
-- Daily FPL challenge interface
 - FPL Knowledge, Name 10, Who Am I, Price is Right
 - Higher or Lower, Odd One Out, Form Finder and live head-to-head matches
 - Supabase sign-up/sign-in and cloud-saved scores for authenticated users

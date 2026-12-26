@@ -92,7 +92,7 @@ function parseAnswer(value: unknown): AnswerResult | null {
   };
 }
 
-export function QuestionBankGame({ mode, onComplete, dailyChallenge = false }: { mode: GameMode; onComplete: (score: number) => void; dailyChallenge?: boolean }) {
+export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onComplete: (score: number) => void }) {
   const [phase, setPhase] = useState<Phase>("ready");
   const [sessionId, setSessionId] = useState("");
   const [round, setRound] = useState<QuestionRound | null>(null);
@@ -173,9 +173,7 @@ export function QuestionBankGame({ mode, onComplete, dailyChallenge = false }: {
     if (!supabase) { setError("Supabase is not configured."); setPhase("error"); return; }
     setPhase("loading"); setError(""); setRound(null); setResult(null); setSessionId("");
     answerLock.current = false; completionLock.current = false;
-    const { data, error: startError } = dailyChallenge
-      ? await supabase.rpc("fpl_start_daily_challenge")
-      : await supabase.rpc("fpl_start_question_game", { p_game_mode: mode, p_rounds: 5 });
+    const { data, error: startError } = await supabase.rpc("fpl_start_question_game", { p_game_mode: mode, p_rounds: 5 });
     if (startError) { setError(startError.message); setPhase("error"); return; }
     if (typeof data !== "string") { setError("The server did not create a valid game session."); setPhase("error"); return; }
     setSessionId(data);
@@ -193,8 +191,8 @@ export function QuestionBankGame({ mode, onComplete, dailyChallenge = false }: {
 
   if (phase === "ready" || phase === "loading" || phase === "error") {
     return <div className="question-card question-bank-card">
-      <span className="eyebrow">{dailyChallenge ? "TODAY’S FIXED CHALLENGE" : "CENTRAL VERIFIED QUESTION BANK"}</span>
-      <h2>{dailyChallenge ? "Daily FPL Challenge" : mode === "name-10" ? "Name 10" : mode === "who-am-i" ? "Who Am I?" : mode === "price" ? "Price Is Right" : mode === "higher-lower" ? "Higher or Lower" : mode === "odd-one-out" ? "Odd One Out" : "FPL Knowledge"}</h2>
+      <span className="eyebrow">CENTRAL VERIFIED QUESTION BANK</span>
+      <h2>{mode === "name-10" ? "Name 10" : mode === "who-am-i" ? "Who Am I?" : mode === "price" ? "Price Is Right" : mode === "higher-lower" ? "Higher or Lower" : mode === "odd-one-out" ? "Odd One Out" : "FPL Knowledge"}</h2>
       <p>Questions and scoring come from approved records in the shared database.</p>
       {phase === "error" && <div className="captains-call-error" role="alert">{error}</div>}
       <button className="primary" onClick={() => void start()} disabled={phase === "loading"}>
