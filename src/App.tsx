@@ -86,14 +86,14 @@ function getMatchRoomCode(playerIds: string[]) {
 }
 
 const gameModes: { id: GameMode; name: string; description: string; duration: string; difficulty: string; icon: typeof Goal }[] = [
-  { id: "name-10", name: "Name 10", description: "Beat the clock and name ten verified answers.", duration: "60 sec", difficulty: "Expert", icon: HelpCircle },
-  { id: "who-am-i", name: "Who Am I?", description: "Identify the mystery player from progressive clues.", duration: "5 clues", difficulty: "Advanced", icon: Search },
-  { id: "price", name: "Price is Right", description: "Guess a player's FPL price as closely as possible.", duration: "3 rounds", difficulty: "Intermediate", icon: Gauge },
+  { id: "name-10", name: "Name 10", description: "Name ten verified Premier League players before time runs out.", duration: "60 sec", difficulty: "Expert", icon: HelpCircle },
+  { id: "who-am-i", name: "Who Am I?", description: "Identify a Premier League player from progressive clues.", duration: "5 clues", difficulty: "Advanced", icon: Search },
+  { id: "price", name: "Price is Right", description: "Guess a player's Fantasy Premier League price.", duration: "3 rounds", difficulty: "Intermediate", icon: Gauge },
   { id: "trivia", name: "FPL Knowledge", description: "Answer verified FPL and Premier League questions.", duration: "5 rounds", difficulty: "All levels", icon: BarChart3 },
-  { id: "head-to-head", name: "Head-to-Head", description: "Race a friend through five timed FPL questions.", duration: "5 × 15 sec", difficulty: "Competitive", icon: Users },
-  { id: "form-finder", name: "Form Finder", description: "Find the player who delivered the most points across a historical Gameweek run.", duration: "5 rounds", difficulty: "Advanced", icon: TrendingUp },
-  { id: "higher-lower", name: "Higher or Lower", description: "Compare close player stats and calculate per-90 rates.", duration: "Streak", difficulty: "Advanced", icon: Trophy },
-  { id: "odd-one-out", name: "Odd One Out", description: "Spot the one answer that breaks the pattern.", duration: "Quick fire", difficulty: "Intermediate", icon: ShieldCheck },
+  { id: "head-to-head", name: "Head-to-Head", description: "Race a friend through timed FPL and Premier League questions.", duration: "5 × 15 sec", difficulty: "Competitive", icon: Users },
+  { id: "form-finder", name: "Form Finder", description: "Find who scored the most FPL points across a historical Premier League Gameweek run.", duration: "5 rounds", difficulty: "Advanced", icon: TrendingUp },
+  { id: "higher-lower", name: "Higher or Lower", description: "Compare FPL points and Premier League stats, including per-90 rates.", duration: "Streak", difficulty: "Advanced", icon: Trophy },
+  { id: "odd-one-out", name: "Odd One Out", description: "Spot the player, club or FPL stat that breaks the pattern.", duration: "Quick fire", difficulty: "Intermediate", icon: ShieldCheck },
 ];
 
 function readScores(): Score[] {
@@ -185,7 +185,7 @@ export default function App() {
       <header className="topbar">
         <button className="brand" onClick={() => navigate("home")} aria-label="FPL Arena home">
           <span className="brand-mark"><Goal size={23} /></span>
-          <span><strong>FPL ARENA</strong><small>THINK YOU KNOW FPL?</small></span>
+          <span><strong>FPL ARENA</strong><small>FPL & PREMIER LEAGUE QUIZZES</small></span>
         </button>
         <nav id="main-navigation" className={menuOpen ? "nav open" : "nav"} aria-label="Main navigation">
           {([["home", "Home"], ["games", "Games"], ["multiplayer", "Multiplayer"], ["leaderboards", "Leaderboards"]] as [View, string][]).map(([key, label]) =>
@@ -225,9 +225,9 @@ function Home({ play, navigate }: { play: (mode: GameMode) => void; navigate: (v
       <section className="hero">
         <div className="pitch-lines" />
         <div className="hero-content">
-          <div className="live-pill"><span /> ARENA LIVE · FPL KNOWLEDGE</div>
-          <h1>THINK YOU KNOW FPL?</h1>
-          <p>Test your Fantasy Premier League knowledge, challenge your friends and prove you're among the best.</p>
+          <div className="live-pill"><span /> FPL AND PREMIER LEAGUE QUIZ ARENA</div>
+          <h1>FPL & PREMIER LEAGUE QUIZZES</h1>
+          <p>Take on Fantasy Premier League and Premier League questions, challenge your friends and prove your football knowledge.</p>
           <div className="hero-actions">
             <button className="primary" onClick={() => play("head-to-head")}>Play against an opponent <Users size={17} /></button>
             <button className="secondary" onClick={() => navigate("multiplayer")}>Challenge a friend <Users size={17} /></button>
@@ -236,7 +236,7 @@ function Home({ play, navigate }: { play: (mode: GameMode) => void; navigate: (v
       </section>
 
       <section className="section">
-        <div className="section-heading"><div><span className="eyebrow">CHOOSE YOUR ARENA</span><h2>Game modes</h2></div></div>
+        <div className="section-heading"><div><span className="eyebrow">FPL & PREMIER LEAGUE CHALLENGES</span><h2>Choose your quiz</h2></div></div>
         <div className="game-grid">
           {gameModes.map((mode) => {
             const Icon = mode.icon;
@@ -279,7 +279,7 @@ function DailyPage({ onStart, authenticated, onAuth }: { onStart: () => void; au
   }, []);
   return (
     <section className="page-container">
-      <div className="page-title"><span className="eyebrow">ONE CHALLENGE EVERY DAY</span><h1>Daily challenge</h1></div>
+      <div className="page-title"><span className="eyebrow">ONE CHALLENGE EVERY DAY</span><h1>Daily FPL challenge</h1></div>
       <div className="daily-layout">
         <button className="daily-feature" onClick={authenticated ? onStart : onAuth} disabled={loading || !challenge?.available || challenge.completed}>
           <div className="daily-feature-top"><span>{challenge?.date ? `CHALLENGE · ${challenge.date}` : "DAILY CHALLENGE"}</span><strong>{challenge?.completed ? "COMPLETED" : challenge?.available ? "READY" : "UNAVAILABLE"}</strong></div>
@@ -932,6 +932,6 @@ function AuthModal({ onClose }: { onClose: () => void }) {
 
 function Footer({ navigate }: { navigate: (view: View) => void }) {
   return (
-    <footer><div className="footer-brand"><div className="brand"><span className="brand-mark"><Goal /></span><span><strong>FPL ARENA</strong><small>THINK YOU KNOW FPL?</small></span></div><p>Independent fan-made FPL knowledge platform.</p></div><div className="footer-links"><button onClick={() => navigate("daily")}>Daily challenge</button><button onClick={() => navigate("games")}>Game rules</button><button onClick={() => navigate("leaderboards")}>Leaderboards</button><button onClick={() => navigate("admin")}>Admin</button></div><div className="footer-legal"><p>Not affiliated with or endorsed by the Premier League or Fantasy Premier League.</p><span>© 2026 FPL Arena</span></div></footer>
+    <footer><div className="footer-brand"><div className="brand"><span className="brand-mark"><Goal /></span><span><strong>FPL ARENA</strong><small>FPL AND PREMIER LEAGUE QUIZZES</small></span></div><p>Independent Fantasy Premier League and Premier League quiz platform.</p></div><div className="footer-links"><button onClick={() => navigate("daily")}>Daily FPL challenge</button><button onClick={() => navigate("games")}>Quiz modes</button><button onClick={() => navigate("leaderboards")}>Head-to-Head leaderboard</button><button onClick={() => navigate("admin")}>Admin</button></div><div className="footer-legal"><p>Not affiliated with or endorsed by the Premier League or Fantasy Premier League.</p><span>© 2026 FPL Arena</span></div></footer>
   );
 }
