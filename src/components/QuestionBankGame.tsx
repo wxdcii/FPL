@@ -107,6 +107,7 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
   const [visibleClues, setVisibleClues] = useState(1);
   const [clueSecondsLeft, setClueSecondsLeft] = useState(10);
   const [error, setError] = useState("");
+  const [nameTenFeedback, setNameTenFeedback] = useState("");
   const answerLock = useRef(false);
   const completionLock = useRef(false);
   const completeRef = useRef(onComplete);
@@ -124,6 +125,7 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
     setSecondsLeft(Math.ceil(parsed.remainingMs / 1000));
     setAnswer("");
     setResult(null);
+    setNameTenFeedback("");
     setVisibleClues(1);
     setClueSecondsLeft(10);
     answerLock.current = false;
@@ -141,13 +143,22 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
     if (submitError) { answerLock.current = false; setError(submitError.message); setPhase("error"); return; }
     const parsed = parseAnswer(data);
     if (!parsed) { answerLock.current = false; setError("The server returned an invalid answer result."); setPhase("error"); return; }
+    if (mode === "name-10" && !parsed.timedOut && parsed.scoreAwarded < 1000) {
+      setResult(parsed);
+      setNameTenFeedback(parsed.scoreAwarded > 0
+        ? `${parsed.correctAnswers.length} accepted so far — keep going.`
+        : "Not accepted — keep going.");
+      answerLock.current = false;
+      setPhase("question");
+      return;
+    }
     setResult(parsed);
     setPhase("revealed");
     if (parsed.finished && !completionLock.current) {
       completionLock.current = true;
       completeRef.current(parsed.totalScore);
     }
-  }, [round, sessionId]);
+  }, [mode, round, sessionId]);
 
   const revealClue = useCallback(async () => {
     if (!supabase || !sessionId || phase !== "question") return;
@@ -239,7 +250,13 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
   if (isNameTen && revealed && result) {
     const matched = new Set<string>();
     for (const entry of nameTenEntries) {
-      const canonical = result.correctAnswers.find((correct) => normalizeAnswer(correct) === normalizeAnswer(entry)) ?? null;
+      const canonical = result.correctAnswers.find((correct) => {
+        if (normalizeAnswer(correct) === normalizeAnswer(entry)) return true;
+        const surname = correct.trim().split(/\s+/).pop() ?? "";
+        const surnameMatches = result.correctAnswers.filter((candidate) =>
+          normalizeAnswer(candidate.trim().split(/\s+/).pop() ?? "") === normalizeAnswer(surname));
+        return surnameMatches.length === 1 && normalizeAnswer(surname) === normalizeAnswer(entry);
+      }) ?? null;
       const key = canonical ? normalizeAnswer(canonical) : "";
       if (!canonical || matched.has(key)) nameTenCorrectAnswers.push(null);
       else {
@@ -270,6 +287,7 @@ export function QuestionBankGame({ mode, onComplete }: { mode: GameMode; onCompl
         })}
       </div>
       <p className="name-ten-answer-count" aria-live="polite">{nameTenEntries.length} of 10 answers entered</p>
+      {nameTenFeedback && <p className="name-ten-feedback" aria-live="polite">{nameTenFeedback}</p>}
     </div>}
     {isWho && <div className="who-clue-stage">
       <div className="who-clue-meta"><span>CLUE {round.clues[Math.min(visibleClues, round.clues.length) - 1]?.number ?? visibleClues} OF {round.clueCount}</span><strong>{visibleClues < round.clueCount && phase === "question" ? <>NEXT CLUE IN {clueSecondsLeft}s</> : "FINAL CLUE"}<small>{Math.max(20, 100 - (visibleClues - 1) * 20)} POINTS</small></strong></div>

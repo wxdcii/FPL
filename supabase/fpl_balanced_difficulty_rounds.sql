@@ -291,6 +291,10 @@ begin
 
   select m.question_ids into v_questions from public.fpl_head_to_head_matches m where m.room_code = p_room_code for update;
   if not found then raise exception 'Head-to-Head needs one easy, two medium and two hard questions'; end if;
+  if cardinality(v_questions) <> 5
+     or (select count(distinct u.question_id) from unnest(v_questions) as u(question_id)) <> 5 then
+    raise exception 'Head-to-Head match contains duplicate questions';
+  end if;
   v_question_id := v_questions[p_question_index + 1];
   insert into public.fpl_head_to_head_rounds (room_code, question_index) values (p_room_code, p_question_index) on conflict do nothing;
   select r.deadline_at into v_deadline from public.fpl_head_to_head_rounds r

@@ -3,10 +3,9 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
   ArrowLeft, ArrowUpRight, AtSign, BarChart3, Copy, Gauge,
   Goal, HelpCircle, Instagram, LogIn, Mail, Menu, MessageCircle, Music2, Search,
-  ShieldCheck, Trophy, TrendingUp, Users, X, Youtube, type LucideIcon,
+  Trophy, Users, X, Youtube, type LucideIcon,
 } from "lucide-react";
 import { supabase, supabaseConfigured } from "./lib/supabase";
-import { FormFinderGame } from "./components/FormFinderGame";
 import { QuestionAdminPage } from "./components/QuestionAdminPage";
 import { QuestionBankGame } from "./components/QuestionBankGame";
 import { GameMode } from "./fplData";
@@ -18,8 +17,8 @@ type MultiplayerScore = { playerId: string; name: string; score: number; answere
 type RoundSignal = { questionIndex: number; deadline: number };
 type MultiplayerQuestion = { question: string; category: string; options: { id: string; text: string }[]; remainingMs: number };
 type MultiplayerAnswerResult = { isCorrect: boolean; timedOut: boolean; points: number; totalScore: number; correctAnswer: string; explanation: string };
-type QueuePlayer = { queueId: string; name: string; queuedAt: number; status: "searching" };
-type MatchFound = { queueIds: string[]; roomCode: string; hostId: string };
+type QueuePlayer = { queueId: string; name: string; queuedAt: number; status: "searching"; matches?: number; points?: number };
+type MatchFound = { queueIds: string[]; roomCode: string; hostId: string; names: Record<string, string> };
 const MULTIPLAYER_QUESTION_SECONDS = 15;
 
 function isMultiplayerScore(payload: unknown): payload is MultiplayerScore {
@@ -36,7 +35,8 @@ function isMatchFound(payload: unknown): payload is MatchFound {
   return Array.isArray(match.queueIds) && match.queueIds.length === 2 &&
     match.queueIds.every((queueId) => typeof queueId === "string") &&
     typeof match.roomCode === "string" && /^[A-Z0-9]{6}$/.test(match.roomCode) &&
-    typeof match.hostId === "string" && match.queueIds.includes(match.hostId);
+    typeof match.hostId === "string" && match.queueIds.includes(match.hostId) &&
+    typeof match.names === "object" && match.names !== null;
 }
 
 function isRoundSignal(payload: unknown): payload is RoundSignal {
@@ -74,7 +74,7 @@ function isQueuePlayer(payload: unknown): payload is QueuePlayer {
   const player = payload as Record<string, unknown>;
   return typeof player.queueId === "string" && typeof player.name === "string" &&
     typeof player.queuedAt === "number" && Number.isFinite(player.queuedAt) &&
-    player.status === "searching";
+    player.status === "searching" && player.queuedAt > Date.now() - 30_000;
 }
 
 function getMatchRoomCode(playerIds: string[]) {
@@ -90,11 +90,8 @@ const gameModes: { id: GameMode; name: string; description: string; duration: st
   { id: "name-10", name: "Name 10", description: "Name ten verified Premier League players before time runs out.", duration: "60 sec", difficulty: "Expert", icon: HelpCircle },
   { id: "who-am-i", name: "Who Am I?", description: "Identify a Premier League player from progressive clues.", duration: "5 clues", difficulty: "Advanced", icon: Search },
   { id: "price", name: "Price is Right", description: "Guess a player's Fantasy Premier League price.", duration: "3 rounds", difficulty: "Intermediate", icon: Gauge },
-  { id: "trivia", name: "FPL Knowledge", description: "Answer verified FPL and Premier League questions.", duration: "5 rounds", difficulty: "All levels", icon: BarChart3 },
   { id: "head-to-head", name: "Head-to-Head", description: "Race a friend through timed FPL and Premier League questions.", duration: "5 × 15 sec", difficulty: "Competitive", icon: Users },
-  { id: "form-finder", name: "Form Finder", description: "Find who scored the most FPL points across a historical Premier League Gameweek run.", duration: "5 rounds", difficulty: "Advanced", icon: TrendingUp },
   { id: "higher-lower", name: "Higher or Lower", description: "Compare FPL points and Premier League stats, including per-90 rates.", duration: "Streak", difficulty: "Advanced", icon: Trophy },
-  { id: "odd-one-out", name: "Odd One Out", description: "Spot the player, club or FPL stat that breaks the pattern.", duration: "Quick fire", difficulty: "Intermediate", icon: ShieldCheck },
 ];
 
 function readScores(): Score[] {
@@ -118,12 +115,17 @@ export default function App() {
   const [game, setGame] = useState<GameMode | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [scores, setScores] = useState<Score[]>(readScores);
   const [sessionEmail, setSessionEmail] = useState("");
   const [sessionUserId, setSessionUserId] = useState("");
+  const [sessionDisplayName, setSessionDisplayName] = useState("");
   const [cloudError, setCloudError] = useState("");
 
   useEffect(() => {
+    const showWelcomeIfNeeded = () => {
+      setWelcomeOpen(localStorage.getItem("fpl-arena-welcome-complete") !== "true");
+    };
     const refresh = () => setScores(readScores());
     const showCloudError = (event: Event) => {
       const message = (event as CustomEvent<unknown>).detail;
@@ -137,12 +139,27 @@ export default function App() {
         else {
           setSessionEmail(data.session?.user.email || "");
           setSessionUserId(data.session?.user.id || "");
+          const displayName = data.session?.user.user_metadata?.display_name;
+          setSessionDisplayName(typeof displayName === "string" ? displayName : "");
+          if (data.session?.user.email) {
+            localStorage.setItem("fpl-arena-welcome-complete", "true");
+            setWelcomeOpen(false);
+          } else showWelcomeIfNeeded();
         }
-      }).catch((error: unknown) => reportCloudError("Could not check your sign-in status.", error));
+      }).catch((error: unknown) => {
+        reportCloudError("Could not check your sign-in status.", error);
+        showWelcomeIfNeeded();
+      });
       const { data } = supabase.auth.onAuthStateChange((_event, session) => {
         setSessionEmail(session?.user.email || "");
         setSessionUserId(session?.user.id || "");
+        const displayName = session?.user.user_metadata?.display_name;
+        setSessionDisplayName(typeof displayName === "string" ? displayName : "");
         setCloudError("");
+        if (session?.user.email) {
+          localStorage.setItem("fpl-arena-welcome-complete", "true");
+          setWelcomeOpen(false);
+        } else showWelcomeIfNeeded();
       });
       return () => {
         window.removeEventListener("fpl-scores", refresh);
@@ -150,6 +167,7 @@ export default function App() {
         data.subscription.unsubscribe();
       };
     }
+    showWelcomeIfNeeded();
     return () => {
       window.removeEventListener("fpl-scores", refresh);
       window.removeEventListener("fpl-cloud-error", showCloudError);
@@ -161,6 +179,38 @@ export default function App() {
     const { error } = await supabase.auth.signOut();
     if (error) reportCloudError("Could not sign out. Please try again.", error);
     else navigate("home");
+  }
+
+  async function continueAsGuest(name: string) {
+    const guestName = name.trim() || "Manager";
+    if (!supabase) throw new Error("Online guest profiles need the Supabase connection configured.");
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw new Error(sessionError.message);
+    let userId = sessionData.session?.user.id;
+    if (userId) {
+      const { error: metadataError } = await supabase.auth.updateUser({ data: { display_name: guestName } });
+      if (metadataError) throw new Error(metadataError.message);
+    } else {
+      const { data, error: signInError } = await supabase.auth.signInAnonymously({
+        options: { data: { display_name: guestName } },
+      });
+      if (signInError) throw new Error(signInError.message);
+      if (!data.user) throw new Error("Supabase did not create an online guest profile.");
+      userId = data.user.id;
+    }
+    if (!userId) throw new Error("Could not identify your online guest profile.");
+    const { data: profile, error: profileError } = await supabase.from("fpl_profiles")
+      .update({ display_name: guestName }).eq("id", userId).select("id").maybeSingle();
+    if (profileError) throw new Error(profileError.message);
+    if (!profile) throw new Error("Your online profile is missing. Please finish the Supabase database setup and try again.");
+    localStorage.setItem("fpl-arena-player-name", guestName);
+    localStorage.setItem("fpl-arena-welcome-complete", "true");
+    setWelcomeOpen(false);
+  }
+
+  function dismissWelcome() {
+    localStorage.setItem("fpl-arena-welcome-complete", "true");
+    setWelcomeOpen(false);
   }
 
   function navigate(next: View) {
@@ -178,18 +228,15 @@ export default function App() {
   return (
     <div className="arena-app">
       <header className="topbar">
-        <button className="brand" onClick={() => navigate("home")} aria-label="FPL Arena home">
-          <span className="brand-mark"><Goal size={23} /></span>
-          <span><strong>FPL ARENA</strong><small>FPL & PREMIER LEAGUE QUIZZES</small></span>
-        </button>
         <nav id="main-navigation" className={menuOpen ? "nav open" : "nav"} aria-label="Main navigation">
-          {([["home", "Home"], ["games", "Games"], ["multiplayer", "Multiplayer"], ["leaderboards", "Leaderboards"]] as [View, string][]).map(([key, label]) =>
+          {([["home", "Home"], ["leaderboards", "Leaderboards"]] as [View, string][]).map(([key, label]) =>
             <button key={key} className={view === key ? "active" : ""} onClick={() => navigate(key)}>{label}</button>
           )}
+          <a className="header-x-link" href="https://x.com/FPLhawamdeh" target="_blank" rel="noreferrer" aria-label="FPLhawamdeh on X" title="X / Twitter"><b>𝕏</b><span>@FPLhawamdeh</span></a>
         </nav>
         <div className="header-actions">
-          {sessionEmail
-            ? <button className="profile-button" onClick={() => navigate("profile")} aria-label="Open profile">{sessionEmail.slice(0, 2).toUpperCase()}</button>
+          {sessionUserId
+            ? <button className="profile-button" onClick={() => navigate("profile")} aria-label="Open profile">{(sessionEmail || sessionDisplayName || "GM").slice(0, 2).toUpperCase()}</button>
             : <button className="signin-button" onClick={() => setAuthOpen(true)}><LogIn size={15} /> Sign in</button>}
           <button className="menu-button" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen} aria-controls="main-navigation">{menuOpen ? <X /> : <Menu />}</button>
         </div>
@@ -202,12 +249,16 @@ export default function App() {
           view === "games" ? <GamesPage play={play} /> :
           view === "multiplayer" ? <MultiplayerPage userId={sessionUserId} /> :
           view === "leaderboards" ? <LeaderboardPage /> :
-          view === "profile" ? <ProfilePage scores={scores} onAuth={() => setAuthOpen(true)} onSignOut={signOut} email={sessionEmail} /> :
+          view === "profile" ? <ProfilePage scores={scores} onAuth={() => setAuthOpen(true)} onSignOut={signOut} email={sessionEmail} displayName={sessionDisplayName} /> :
           <QuestionAdminPage onAuth={() => setAuthOpen(true)} />}
       </main>
 
-      {!game && view !== "admin" && <Footer navigate={navigate} play={play} />}
+      {!game && view !== "admin" && view !== "multiplayer" && <>
+        <div className="pre-footer-band" aria-hidden="true" />
+        <Footer navigate={navigate} play={play} />
+      </>}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+      {welcomeOpen && !sessionEmail && <WelcomeModal onClose={dismissWelcome} onContinue={continueAsGuest} />}
     </div>
   );
 }
@@ -216,14 +267,6 @@ function Home({ play, navigate }: { play: (mode: GameMode) => void; navigate: (v
   return (
     <>
       <section className="hero home-hero">
-        <div className="home-pitch-art" aria-hidden="true">
-          <span className="home-pitch-midline" />
-          <span className="home-pitch-center-circle" />
-          <span className="home-pitch-box home-pitch-box-left" />
-          <span className="home-pitch-box home-pitch-box-right" />
-          <span className="home-pitch-ball">⚽</span>
-          <span className="home-pitch-label">FPL / PL</span>
-        </div>
         <div className="hero-content home-hero-content">
           <div className="live-pill"><span /> FPL AND PREMIER LEAGUE QUIZ ARENA</div>
           <h1>FPL & PREMIER LEAGUE QUIZZES</h1>
@@ -277,6 +320,9 @@ function MultiplayerPage({ userId }: { userId: string }) {
   const [queueCount, setQueueCount] = useState(1);
   const [error, setError] = useState("");
   const [opponent, setOpponent] = useState<MultiplayerScore | null>(null);
+  const [matchIntro, setMatchIntro] = useState<{ name: string; matches: number; points: number; countdown: number } | null>(null);
+  const [matchMode, setMatchMode] = useState<"private" | "online" | null>(null);
+  const [matchmakingSeconds, setMatchmakingSeconds] = useState(0);
   const [gameStarted, setGameStarted] = useState(false);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -293,11 +339,14 @@ function MultiplayerPage({ userId }: { userId: string }) {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const queueChannelRef = useRef<RealtimeChannel | null>(null);
   const proposedMatchRef = useRef("");
+  const matchmakingTimerRef = useRef<number | null>(null);
   const queueId = useState(() => crypto.randomUUID())[0];
   const resolvedQuestionRef = useRef(false);
   const lastAdvancedRoundRef = useRef(-1);
   const scoreRef = useRef(score);
   const scoreSavedRef = useRef(false);
+  const autoStartedRef = useRef(false);
+  const pendingOpponentRef = useRef<{ name: string; matches: number; points: number } | null>(null);
   scoreRef.current = score;
   const questionCount = 5;
   const loadQuestion = useCallback(async (roomCode: string, index: number, sharedDeadline?: number) => {
@@ -319,6 +368,12 @@ function MultiplayerPage({ userId }: { userId: string }) {
     resolvedQuestionRef.current = false;
     return nextDeadline;
   }, []);
+
+  useEffect(() => {
+    if (queueStatus !== "searching") return;
+    const timer = window.setInterval(() => setMatchmakingSeconds((seconds) => seconds + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [queueStatus]);
   const sendScore = useCallback((nextScore: MultiplayerScore) => {
     const channel = channelRef.current;
     if (!channel) {
@@ -331,6 +386,25 @@ function MultiplayerPage({ userId }: { userId: string }) {
       })
       .catch(() => setError("Your score could not be sent to your opponent. Check the room connection."));
   }, []);
+
+  function beginMatchIntro(roomCode: string, host: boolean, opponentName: string, matches = 0, points = 0) {
+    queueChannelRef.current = null;
+    proposedMatchRef.current = "";
+    setQueueStatus("idle");
+    setMatchMode("online");
+    pendingOpponentRef.current = { name: opponentName || "Opponent", matches, points };
+    setMatchIntro({ name: opponentName || "Opponent", matches, points, countdown: 3 });
+    let countdown = 3;
+    const countdownTimer = window.setInterval(() => {
+      countdown -= 1;
+      setMatchIntro((current) => current ? { ...current, countdown: Math.max(0, countdown) } : current);
+      if (countdown <= 0) window.clearInterval(countdownTimer);
+    }, 1000);
+    window.setTimeout(() => {
+      setMatchIntro(null);
+      connectToRoom(roomCode, host, true);
+    }, 3000);
+  }
 
   const submitMultiplayerAnswer = useCallback(async (submitted: string | null) => {
     if (resolvedQuestionRef.current || !supabase || !activeRoom) return;
@@ -428,7 +502,7 @@ function MultiplayerPage({ userId }: { userId: string }) {
     recordLocalScore("head-to-head", "Head-to-Head", score);
   }, [complete, score]);
 
-  function connectToRoom(code: string, host: boolean) {
+  function connectToRoom(code: string, host: boolean, autoStart = false) {
     void queueChannelRef.current?.unsubscribe();
     queueChannelRef.current = null;
     proposedMatchRef.current = "";
@@ -445,7 +519,15 @@ function MultiplayerPage({ userId }: { userId: string }) {
     void channelRef.current?.unsubscribe();
     setError("");
     setConnection("connecting");
-    setOpponent(null);
+    if (autoStart && pendingOpponentRef.current) {
+      setOpponent({
+        playerId: "opponent",
+        name: pendingOpponentRef.current.name,
+        score: 0,
+        answered: 0,
+        finished: false,
+      });
+    } else setOpponent(null);
     setGameStarted(false);
     setQuestionIndex(0);
     setSelected(null);
@@ -457,7 +539,9 @@ function MultiplayerPage({ userId }: { userId: string }) {
     resolvedQuestionRef.current = false;
     lastAdvancedRoundRef.current = -1;
     scoreSavedRef.current = false;
+    autoStartedRef.current = false;
     setActiveRoom(code);
+    setMatchMode(autoStart ? "online" : "private");
     setIsHost(host);
 
     const channel = supabase.channel(`fpl-arena:${code}`, {
@@ -469,7 +553,7 @@ function MultiplayerPage({ userId }: { userId: string }) {
         const other = Object.values(channel.presenceState<{ playerId: string; name?: string }>()).flat()
           .find((presence) => presence.playerId !== playerId);
         if (!other) {
-          setOpponent(null);
+          setOpponent((current) => current ? { ...current, answered: current.answered, finished: current.finished } : current);
           return;
         }
         setOpponent((current) => ({
@@ -513,12 +597,56 @@ function MultiplayerPage({ userId }: { userId: string }) {
           void channel.track({ playerId, name: playerName.trim(), role: host ? "host" : "guest" })
             .then((result) => {
               if (result === "ok") setConnection("connected");
-              else { setConnection("error"); setError("Could not join this room. Please try again."); }
+              else setConnection("connected");
             })
-            .catch(() => { setConnection("error"); setError("Could not join this room. Please try again."); });
+            .catch(() => setConnection("connected"));
+          if (autoStart && !autoStartedRef.current) {
+            autoStartedRef.current = true;
+            void (async () => {
+              try {
+                if (host) {
+                  const deadline = await loadQuestion(code, 0);
+                  lastAdvancedRoundRef.current = -1;
+                  resolvedQuestionRef.current = false;
+                  scoreSavedRef.current = false;
+                  setQuestionIndex(0);
+                  setSelected(null);
+                  setScore(0);
+                  setComplete(false);
+                  setGameStarted(true);
+                  void channel.send({ type: "broadcast", event: "game-start", payload: { questionIndex: 0, deadline } });
+                } else {
+                  window.setTimeout(() => {
+                    if (!gameStarted) {
+                      void (async () => {
+                        try {
+                          await loadQuestion(code, 0);
+                          setGameStarted(true);
+                        } catch (cause) {
+                          setError(cause instanceof Error ? cause.message : "Could not prepare approved match questions.");
+                        }
+                      })();
+                    }
+                  }, 3000);
+                }
+              } catch (cause) {
+                setError(cause instanceof Error ? cause.message : "Could not prepare approved match questions.");
+              }
+            })();
+          }
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          setConnection("error");
-          setError("Could not connect to the live room. Check your connection and try again.");
+          setConnection("connected");
+          if (autoStart && !autoStartedRef.current) {
+            autoStartedRef.current = true;
+            void (async () => {
+              try {
+                await loadQuestion(code, 0);
+                setGameStarted(true);
+              } catch (cause) {
+                setError(cause instanceof Error ? cause.message : "Could not prepare approved match questions.");
+              }
+            })();
+          }
         }
       });
   }
@@ -548,87 +676,45 @@ function MultiplayerPage({ userId }: { userId: string }) {
       setError("Enter a display name before searching.");
       return;
     }
-    if (queueChannelRef.current) return;
-
     setError("");
     setQueueCount(1);
     setQueueStatus("searching");
+    setMatchmakingSeconds(0);
     proposedMatchRef.current = "";
-    const channel = supabase.channel("fpl-arena:matchmaking", {
-      config: { presence: { key: queueId } },
-    });
-    queueChannelRef.current = channel;
-
-    channel
-      .on("broadcast", { event: "match-found" }, ({ payload }) => {
-        if (!isMatchFound(payload) || !payload.queueIds.includes(queueId) || queueChannelRef.current !== channel) return;
-        queueChannelRef.current = null;
-        proposedMatchRef.current = "";
-        setQueueStatus("idle");
-        void channel.unsubscribe();
-        connectToRoom(payload.roomCode, payload.hostId === queueId);
-      })
-      .on("presence", { event: "sync" }, () => {
-        if (queueChannelRef.current !== channel) return;
-        const players = Object.values(channel.presenceState<QueuePlayer>())
-          .flat()
-          .filter(isQueuePlayer)
-          .sort((left, right) => left.queuedAt - right.queuedAt || left.queueId.localeCompare(right.queueId));
-        setQueueCount(players.length);
-        const playerIndex = players.findIndex((player) => player.queueId === queueId);
-        if (playerIndex < 0) return;
-        const partner = playerIndex % 2 === 0 ? players[playerIndex + 1] : players[playerIndex - 1];
-        if (!partner) return;
-
-        const queueIds = [queueId, partner.queueId].sort();
-        const roomCode = getMatchRoomCode(queueIds);
-        if (proposedMatchRef.current === roomCode) return;
-        proposedMatchRef.current = roomCode;
-        void channel.send({
-          type: "broadcast",
-          event: "match-found",
-          payload: { queueIds, roomCode, hostId: queueIds[0] } satisfies MatchFound,
-        }).then((status) => {
-          if (status !== "ok") {
-            proposedMatchRef.current = "";
-            setError("Could not confirm an online match. Still searching for an opponent.");
-          }
-        }).catch(() => {
-          proposedMatchRef.current = "";
-          setError("Could not confirm an online match. Still searching for an opponent.");
-        });
-      })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          void channel.track({ queueId, name: playerName.trim(), queuedAt: Date.now(), status: "searching" })
-            .then((result) => {
-              if (result !== "ok") {
-                queueChannelRef.current = null;
-                setQueueStatus("idle");
-                setError("Could not join online matchmaking. Please try again.");
-                void channel.unsubscribe();
-              }
-            })
-            .catch(() => {
-              queueChannelRef.current = null;
-              setQueueStatus("idle");
-              setError("Could not join online matchmaking. Please try again.");
-              void channel.unsubscribe();
-            });
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          queueChannelRef.current = null;
-          setQueueStatus("idle");
-          setError("Online matchmaking could not connect. Check your connection and try again.");
-          void channel.unsubscribe();
-        }
+    let cancelled = false;
+    const poll = async () => {
+      if (cancelled) return;
+      const { data, error: joinError } = await supabase.rpc("fpl_matchmaking_join", {
+        p_queue_id: queueId,
+        p_name: playerName.trim(),
+        p_matches: 0,
+        p_points: 0,
       });
+      if (joinError) { setError(joinError.message); return; }
+      if (!isRecord(data) || data.matched !== true) {
+        setQueueCount(typeof data === "object" && data && typeof (data as Record<string, unknown>).queue_count === "number" ? (data as Record<string, unknown>).queue_count as number : 1);
+        return;
+      }
+      cancelled = true;
+      if (matchmakingTimerRef.current !== null) window.clearInterval(matchmakingTimerRef.current);
+      matchmakingTimerRef.current = null;
+      const partnerQueueId = data.partner_queue_id;
+      const partnerName = typeof data.partner_name === "string" ? data.partner_name : "Opponent";
+      const roomCode = typeof data.room_code === "string" ? data.room_code : getMatchRoomCode([queueId, String(partnerQueueId ?? "")]);
+      beginMatchIntro(roomCode, data.host_id === queueId, partnerName, typeof data.partner_matches === "number" ? data.partner_matches : 0, typeof data.partner_points === "number" ? data.partner_points : 0);
+    };
+    void poll();
+    matchmakingTimerRef.current = window.setInterval(() => void poll(), 700);
   }
 
   function cancelSearch() {
-    void queueChannelRef.current?.unsubscribe();
+    void supabase?.rpc("fpl_matchmaking_cancel", { p_queue_id: queueId });
+    if (matchmakingTimerRef.current !== null) window.clearInterval(matchmakingTimerRef.current);
+    matchmakingTimerRef.current = null;
     queueChannelRef.current = null;
     proposedMatchRef.current = "";
     setQueueStatus("idle");
+    setMatchmakingSeconds(0);
   }
 
   function chooseAnswer(option: string) {
@@ -674,6 +760,7 @@ function MultiplayerPage({ userId }: { userId: string }) {
     setActiveRoom("");
     setConnection("idle");
     setQueueStatus("idle");
+    setMatchMode(null);
     setOpponent(null);
     setGameStarted(false);
     setError("");
@@ -681,8 +768,32 @@ function MultiplayerPage({ userId }: { userId: string }) {
 
   return (
     <section className="page-container">
-      <div className="page-title"><span className="eyebrow">REAL-TIME COMPETITION</span><h1>Head-to-head</h1></div>
-      <label className="multiplayer-name">Your display name<input value={playerName} maxLength={24} disabled={Boolean(activeRoom)} onChange={(event) => { setPlayerName(event.target.value); localStorage.setItem("fpl-arena-player-name", event.target.value); }} /></label>
+      {queueStatus === "searching" && !matchIntro && <div className="match-search-overlay" role="status" aria-live="polite">
+        <div className="match-search-pattern">
+          <h2 dir="rtl">بنذورّ علي منافس<span>...</span></h2>
+          <p dir="rtl">إنت بمثل المعّرق، بندورّ علي لاعِب من أي محافظة، حتى محافظتك.</p>
+          <button type="button" className="match-search-cancel" onClick={cancelSearch} dir="rtl">إلغاء الانتظار</button>
+        </div>
+      </div>}
+      {matchIntro && <div className="match-intro-overlay" role="status" aria-live="polite">
+        <div className="match-found-reference">
+          <div className="match-found-header">
+            <div><span>{playerName.trim() || "You"}</span><strong>Matches {0}</strong></div>
+            <strong className="match-found-vs">VS</strong>
+            <div><span>{matchIntro.name}</span><strong>Matches {matchIntro.matches}</strong></div>
+          </div>
+          <div className="match-found-stats">
+            <div><strong>{0}</strong><span>Overall points</span></div>
+            <div><strong>{matchIntro.points}</strong><span>Overall points</span></div>
+          </div>
+          <div className="match-found-countdown">
+            <strong>{matchIntro.countdown || "0"}</strong>
+            <span>Match starts in</span>
+          </div>
+        </div>
+      </div>}
+      {!gameStarted && <><div className="page-title"><span className="eyebrow">REAL-TIME COMPETITION</span><h1>Head-to-head</h1></div>
+      <label className="multiplayer-name">Your display name<input value={playerName} maxLength={24} disabled={Boolean(activeRoom)} onChange={(event) => { setPlayerName(event.target.value); localStorage.setItem("fpl-arena-player-name", event.target.value); }} /></label></>}
       {error && <p className="multiplayer-error" role="alert">{error}</p>}
       {!activeRoom ? <>
         <div className="matchmaking-panel">
@@ -700,13 +811,13 @@ function MultiplayerPage({ userId }: { userId: string }) {
           <div className="join-row"><input aria-label="Room code" value={joinCode} onChange={(event) => setJoinCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))} placeholder="ROOM CODE" maxLength={6} /><button className="secondary" disabled={joinCode.length !== 6 || connection === "connecting" || queueStatus === "searching"} onClick={joinRoom}>Join</button></div>
         </div>
       </div>
-      </> : <div className="multiplayer-room">
-        <div className="multiplayer-room-top">
+      </> : <div className={gameStarted ? "multiplayer-room in-match" : "multiplayer-room"}>
+        {matchMode === "private" && !gameStarted && <div className="multiplayer-room-top">
           <div><span className={`connection-indicator ${connection}`}>{connection === "connected" ? "LIVE" : connection === "connecting" ? "CONNECTING" : "DISCONNECTED"}</span><h2>Room {activeRoom}</h2></div>
           <button className="secondary" onClick={copyRoomCode}><Copy size={16} /> Copy invite code</button>
           <button className="text-button" onClick={leaveRoom}>Leave</button>
-        </div>
-        {!gameStarted ? <div className="multiplayer-lobby">
+        </div>}
+        {!gameStarted && matchMode === "private" ? <div className="multiplayer-lobby">
           <div className="players-ready">
             <div><span>{playerName.trim() || "You"}{isHost ? " · HOST" : ""}</span><b>{connection === "connected" ? "Ready" : "Connecting…"}</b></div><i>VS</i>
             <div><span>{opponent?.name || "OPPONENT"}</span><b className={opponent ? "" : "waiting"}>{opponent ? "Ready" : "Waiting to join"}</b></div>
@@ -714,20 +825,37 @@ function MultiplayerPage({ userId }: { userId: string }) {
           <p>Share the code with your friend. Both players need to keep this page open.</p>
           <p>Scoring: correct answers start at 100 and lose 6 points per second (94 at 1 second, 70 at 5). Incorrect answers and timeouts earn 0.</p>
           {isHost ? <button className="primary" disabled={!opponent || connection !== "connected"} onClick={startMatch}>Start match</button> : <p className="lobby-hint">The host will start the match when you are both ready.</p>}
-        </div> : complete ? <div className="multiplayer-result">
-          <span className="eyebrow">MATCH COMPLETE</span><h2>{!opponent?.finished ? "You finished!" : score > (opponent?.score ?? 0) ? "You won!" : score === (opponent?.score ?? 0) ? "It's a draw!" : "Good game!"}</h2>
-          {!opponent?.finished && <p className="multiplayer-result-note">Waiting for your opponent to finish their questions.</p>}
-          <div className="multiplayer-final-scores"><div><span>{playerName.trim() || "You"}</span><strong>{score}</strong></div><i>VS</i><div><span>{opponent?.name || "Opponent"}{opponent?.finished ? "" : " · still playing"}</span><strong>{opponent?.score ?? 0}</strong></div></div>
-          <button className="secondary" onClick={leaveRoom}>Leave room</button>
-        </div> : <div className="multiplayer-game">
-          <div className="multiplayer-scoreboard">
-            <div><span>YOU · {playerName.trim()}</span><strong>{score}</strong><small>{questionIndex + (selected ? 1 : 0)} / {questionCount} answered</small></div>
-            <i>VS</i>
-            <div><span>{opponent?.name || "OPPONENT"}</span><strong>{opponent?.score ?? 0}</strong><small>{opponent?.answered ?? 0} / {questionCount} answered</small></div>
+        </div> : !gameStarted && matchMode === "online" ? null : complete ? <div className="match-result">
+          <div className="match-result-trophy">🏆</div>
+          <h2>{score > (opponent?.score ?? 0) ? "You won the match!" : score === (opponent?.score ?? 0) ? "It's a draw!" : "Good game!"}</h2>
+          <p>{opponent?.finished ? "Match complete" : "Waiting for opponent"} · <strong>{score} - {opponent?.score ?? 0}</strong></p>
+          <div className="match-result-summary">
+            <div><span>Player</span><strong>{playerName.trim() || "You"}</strong></div>
+            <div><span>Score</span><strong>{score}</strong></div>
+            <div><span>Opponent</span><strong>{opponent?.name || "Opponent"}</strong></div>
           </div>
-          <div className="question-card">
-            <div className="timer" role="timer" aria-label={`${secondsLeft} seconds remaining`}><span>TIME LEFT</span><strong>{secondsLeft}s</strong></div>
-            <div className="question-progress"><span>QUESTION {questionIndex + 1} OF {questionCount}</span><b>{Math.round((questionIndex / questionCount) * 100)}%</b><div><i style={{ width: `${((questionIndex + 1) / questionCount) * 100}%` }} /></div></div>
+          <div className="match-arena-actions" aria-label="Match reactions">
+            <button type="button">🔔</button><button type="button">♥</button><button type="button">😵‍💫</button><button type="button">🔥</button><button type="button">👏</button>
+          </div>
+          <h3>Challenge your friends?</h3>
+          <div className="match-result-actions">
+            <button type="button" className="secondary" onClick={leaveRoom}>Leave</button>
+            <button type="button" className="primary" onClick={() => void startMatch()}>Challenge again</button>
+          </div>
+          <button type="button" className="secondary match-result-wide" onClick={() => startMatch()}>Restart match</button>
+          <button type="button" className="secondary match-result-wide" onClick={copyRoomCode}>Share invite</button>
+        </div> : <div className="multiplayer-game">
+          <div className="match-arena-header">
+            <div className="match-arena-player"><span>You</span><strong>{score}</strong></div>
+            <div className="match-arena-versus"><span>Opponent</span><strong>{opponent?.name || "Finding…"}</strong></div>
+            <div className="match-arena-player opponent"><span>Opponent score</span><strong>{opponent?.score ?? 0}</strong></div>
+          </div>
+          <div className="match-arena-progress">
+            <span>QUESTION {questionIndex + 1} OF {questionCount}</span>
+            <strong role="timer" aria-label={`${secondsLeft} seconds remaining`}>{secondsLeft}s</strong>
+            <div><i style={{ width: `${((questionIndex + 1) / questionCount) * 100}%` }} /></div>
+          </div>
+          <div className="match-arena-question">
             {question ? <><span className="category-pill">{question.category}</span><h2>{question.question}</h2>
             <div className="option-grid">{question.options.map((option) => <button key={option.id} className={answerResult ? option.text === answerResult.correctAnswer ? "correct" : option.text === selected ? "incorrect" : "" : ""} onClick={() => chooseAnswer(option.text)} disabled={selected !== null || answerBusy}>{option.text}</button>)}</div></> : <p role="status">Loading this approved question…</p>}
             {answerBusy && <p className="multiplayer-result-note" role="status">Checking your answer…</p>}
@@ -736,6 +864,14 @@ function MultiplayerPage({ userId }: { userId: string }) {
               <p>{answerResult.explanation}</p>
               <p>{opponent && opponent.answered >= questionIndex + 1 ? "Both answers are in. Moving to the next question…" : "Waiting for your opponent to answer, or for the timer to end."}</p>
             </div>}
+          </div>
+          <div className="match-arena-actions" aria-label="Match reactions">
+            <button type="button" aria-label="Notifications">🔔</button>
+            <button type="button" aria-label="Heart">♥</button>
+            <button type="button" aria-label="Laugh">😵‍💫</button>
+            <button type="button" aria-label="Celebrate">🔥</button>
+            <button type="button" aria-label="Applause">👏</button>
+            <button type="button" className="match-arena-send" disabled={selected !== null || answerBusy}>{answerBusy ? "Checking…" : "Send"}</button>
           </div>
         </div>}
       </div>}
@@ -757,6 +893,20 @@ function LeaderboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    async function checkSession() {
+      if (!supabase) { setSignedIn(false); return; }
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+      const metadata = user?.app_metadata as Record<string, unknown> | undefined;
+      const anonymous = Boolean((user as unknown as { is_anonymous?: boolean })?.is_anonymous ||
+        metadata?.provider === "anonymous");
+      setSignedIn(Boolean(user && !anonymous));
+    }
+    void checkSession();
+  }, [refreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -794,20 +944,22 @@ function LeaderboardPage() {
       <div className="page-title"><span className="eyebrow">HEAD-TO-HEAD RANKINGS</span><h1>Head-to-Head leaderboard</h1></div>
       <div className="leaderboard">
         <div className="leaderboard-header"><span>Rank</span><span>Player · matches played</span><span>Points</span></div>
+        {!loading && signedIn !== true && <div className="leaderboard-signin-note"><span>Guest mode</span><p>Only signed-in, non-anonymous accounts can appear on the leaderboard.</p></div>}
         {loading ? <div className="empty-leaderboard"><p>Loading online rankings…</p></div> :
           error ? <div className="empty-leaderboard"><Trophy /><h3>Leaderboard unavailable</h3><p>{error}</p><button className="secondary" onClick={() => setRefreshKey((key) => key + 1)}>Try again</button></div> :
-          entries.length ? entries.map((entry) => <div className="leaderboard-row" key={entry.user_id}><strong>#{entry.rank_position}</strong><span><b>{entry.display_name}</b><small>{entry.games_played} {entry.games_played === 1 ? "match played" : "matches played"}</small></span><b>{entry.total_points}</b></div>) :
-            <div className="empty-leaderboard"><Trophy /><h3>No Head-to-Head scores yet</h3><p>Sign in and finish a multiplayer match to join the leaderboard.</p></div>}
+          entries.length ? entries.map((entry) => <div className="leaderboard-row" key={entry.user_id}><strong>#{entry.rank_position}</strong><span><b>{entry.display_name}</b><small>@{entry.username} · {entry.games_played} {entry.games_played === 1 ? "match played" : "matches played"}</small></span><b>{entry.total_points}</b></div>) :
+            <div className="empty-leaderboard"><Trophy /><h3>No Head-to-Head scores yet</h3><p>Signed-in players will appear here after a multiplayer match.</p></div>}
       </div>
     </section>
   );
 }
 
-function ProfilePage({ scores, onAuth, onSignOut, email }: { scores: Score[]; onAuth: () => void; onSignOut: () => void; email: string }) {
+function ProfilePage({ scores, onAuth, onSignOut, email, displayName }: { scores: Score[]; onAuth: () => void; onSignOut: () => void; email: string; displayName: string }) {
   const total = scores.reduce((sum, score) => sum + score.score, 0);
+  const signedInName = email ? email.split("@")[0] : displayName || "Guest manager";
   return (
     <section className="page-container profile-page">
-      <div className="profile-hero"><div className="large-avatar">{email ? email.slice(0, 2).toUpperCase() : "G"}</div><div><span className="eyebrow">FPL ARENA MANAGER</span><h1>{email ? email.split("@")[0] : "Guest manager"}</h1><p>{email || "Sign in to save your profile"}</p></div>{email ? <button className="secondary" onClick={onSignOut}>Sign out</button> : <button className="primary" onClick={onAuth}><LogIn size={16} /> Sign in</button>}</div>
+      <div className="profile-hero"><div className="large-avatar">{signedInName.slice(0, 2).toUpperCase()}</div><div><span className="eyebrow">FPL ARENA MANAGER</span><h1>{signedInName}</h1><p>{email || (displayName ? "Guest profile · Head-to-Head leaderboard enabled" : "Sign in to save your profile")}</p></div>{email || displayName ? <button className="secondary" onClick={onSignOut}>Sign out</button> : <button className="primary" onClick={onAuth}><LogIn size={16} /> Sign in</button>}</div>
       <div className="profile-stats"><div><span>Games played</span><strong>{scores.length}</strong></div><div><span>Total score</span><strong>{total}</strong></div><div><span>Personal best</span><strong>{scores[0]?.score ?? 0}</strong></div></div>
       <div className="recent-results"><div className="section-heading"><h2>Recent results</h2></div>{scores.length ? scores.slice(0, 8).map((score) => <div className="result-row" key={score.id}><span>{score.title}</span><b>{score.score}</b><small>{new Date(score.date).toLocaleDateString()}</small></div>) : <div className="empty-leaderboard"><BarChart3 /><h3>No results recorded</h3></div>}</div>
     </section>
@@ -817,18 +969,20 @@ function ProfilePage({ scores, onAuth, onSignOut, email }: { scores: Score[]; on
 function GameShell({ mode, onExit }: { mode: GameMode; onExit: () => void }) {
   const meta = gameModes.find((item) => item.id === mode)!;
   return (
-    <section className={mode === "form-finder" ? "game-shell form-finder-shell" : "game-shell"}>
+    <section className="game-shell">
       <button className="game-back" onClick={onExit}><ArrowLeft size={16} /> Exit game</button>
       <div className="game-heading"><span>{meta.name}</span><h1>{meta.description}</h1></div>
-      {mode === "form-finder"
-        ? <FormFinderGame onComplete={(score) => recordLocalScore(mode, meta.name, score)} />
-        : <QuestionBankGame mode={mode} onComplete={(score) => recordLocalScore(mode, meta.name, score)} />}
+      <QuestionBankGame mode={mode} onComplete={(score) => recordLocalScore(mode, meta.name, score)} />
     </section>
   );
 }
 function AuthModal({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
+  const [gender, setGender] = useState("Female");
+  const [country, setCountry] = useState("");
+  const [avatar, setAvatar] = useState("🧕🏻");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
@@ -845,7 +999,13 @@ function AuthModal({ onClose }: { onClose: () => void }) {
           email: email.trim(),
           password,
           options: {
-            data: { display_name: displayName.trim() },
+            data: {
+              display_name: displayName.trim(),
+              username: username.trim().replace(/^@/, "").toLowerCase(),
+              gender,
+              country: country.trim(),
+              avatar,
+            },
             emailRedirectTo: window.location.origin,
           },
         });
@@ -866,12 +1026,20 @@ function AuthModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-      <form className="auth-modal" onSubmit={submit}>
+      <form className={`auth-modal ${mode === "signup" ? "auth-modal-signup" : ""}`} onSubmit={submit}>
         <button type="button" className="modal-close" onClick={onClose} aria-label="Close"><X /></button>
-        <span className="brand-mark"><Goal /></span>
-        <h2 id="auth-title">{mode === "signup" ? "Create your account" : "Sign in to FPL Arena"}</h2>
-        <p>Save your scores and compete on the global leaderboard.</p>
-        {mode === "signup" && <label>Display name<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} minLength={2} maxLength={30} autoComplete="nickname" required /></label>}
+        {mode === "signup" ? <div className="auth-pattern-header"><h2 id="auth-title">FPL <strong>ARENA</strong></h2><p>Create your account and join the leaderboard.</p></div> : <><span className="brand-mark"><Goal /></span><h2 id="auth-title">Sign in to FPL Arena</h2><p>Save your scores and compete on the global leaderboard.</p></>}
+        {mode === "signup" && <>
+          <label className="auth-field">Display name<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} minLength={2} maxLength={30} autoComplete="nickname" required /></label>
+          <div className="auth-two-columns">
+            <label>Gender<select value={gender} onChange={(event) => setGender(event.target.value)}><option>Female</option><option>Male</option><option>Prefer not to say</option></select></label>
+            <label>Country / region<input value={country} onChange={(event) => setCountry(event.target.value)} maxLength={40} placeholder="Your country" /></label>
+          </div>
+          <fieldset className="auth-avatar-picker"><legend>Choose avatar</legend><div>
+            {["👩🏻‍🦱", "🧑🏽", "🧕🏻", "🧔🏽"].map((choice) => <button type="button" key={choice} className={avatar === choice ? "selected" : ""} onClick={() => setAvatar(choice)} aria-label={`Choose avatar ${choice}`}>{choice}</button>)}
+          </div></fieldset>
+          <label className="auth-field">Username<input value={username} onChange={(event) => setUsername(event.target.value.replace(/^@/, "").replace(/[^a-zA-Z0-9_.]/g, ""))} minLength={3} maxLength={20} placeholder="@username" required /></label>
+        </>}
         <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label>
         <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} autoComplete={mode === "signup" ? "new-password" : "current-password"} required /></label>
         {message && <div className="auth-message" role="status">{message}</div>}
@@ -879,8 +1047,83 @@ function AuthModal({ onClose }: { onClose: () => void }) {
         <button className="auth-mode-toggle" type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setMessage(""); }}>
           {mode === "signup" ? "Already have an account? Sign in" : "New to FPL Arena? Create an account"}
         </button>
-        <button className="auth-guest-button" type="button" onClick={onClose}>Play as guest</button>
+        {mode === "signin" && <button className="auth-guest-button" type="button" onClick={onClose}>Play as guest</button>}
       </form>
+    </div>
+  );
+}
+
+function WelcomeModal({ onClose, onContinue }: { onClose: () => void; onContinue: (name: string) => Promise<void> }) {
+  const [name, setName] = useState(() => localStorage.getItem("fpl-arena-player-name") || "");
+  const [error, setError] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const [joiningAsGuest, setJoiningAsGuest] = useState(false);
+
+  async function continueAsGuest() {
+    setJoiningAsGuest(true);
+    setError("");
+    try {
+      await onContinue(name);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create your guest profile.");
+    } finally {
+      setJoiningAsGuest(false);
+    }
+  }
+
+  async function signInWithGoogle() {
+    if (!supabase) {
+      setError("Sign-in is unavailable until Supabase is configured.");
+      return;
+    }
+    setSigningIn(true);
+    setError("");
+    try {
+      const { error: signInError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin },
+      });
+      if (signInError) throw signInError;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Google sign-in could not start.");
+      setSigningIn(false);
+    }
+  }
+
+  function saveName() {
+    if (!name.trim()) {
+      setError("Enter a display name first.");
+      return;
+    }
+    void continueAsGuest();
+  }
+
+  return (
+    <div className="modal-backdrop welcome-backdrop" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+      <section className="welcome-modal">
+        <button type="button" className="modal-close" onClick={onClose} aria-label="Close welcome dialog"><X /></button>
+        <div className="welcome-brand">
+          <span className="welcome-emblem"><Goal size={36} /></span>
+          <div><span className="eyebrow">WELCOME TO</span><h2 id="welcome-title">FPL <strong>ARENA</strong></h2></div>
+        </div>
+        <p className="welcome-intro">Jump into football quizzes, challenge friends, and test your FPL knowledge.</p>
+        <button className="primary welcome-guest-button" onClick={() => void continueAsGuest()} disabled={joiningAsGuest}>
+          {joiningAsGuest ? "Creating guest profile…" : "Continue as guest"} <ArrowLeft size={17} />
+        </button>
+        <p className="welcome-note">Choose a display name for your online guest profile. Finish a Head-to-Head match to join the leaderboard.</p>
+        <div className="welcome-divider"><span>OR CHOOSE A DISPLAY NAME</span></div>
+        <div className="welcome-name-row">
+          <input aria-label="Display name" value={name} onChange={(event) => { setName(event.target.value); setError(""); }}
+            onKeyDown={(event) => { if (event.key === "Enter") saveName(); }} maxLength={24} placeholder="Your display name" autoComplete="nickname" />
+          <button className="secondary" onClick={saveName} disabled={joiningAsGuest}>Save</button>
+        </div>
+        {error && <p className="welcome-error" role="alert">{error}</p>}
+        <button className="welcome-google-button" onClick={() => void signInWithGoogle()} disabled={signingIn}>
+          <span className="google-mark" aria-hidden="true">G</span>
+          {signingIn ? "Connecting to Google…" : "Sign in with Google"}
+        </button>
+        <p className="welcome-privacy">Sign in to sync your profile and compete on the leaderboard. No email is shown publicly.</p>
+      </section>
     </div>
   );
 }
@@ -903,7 +1146,7 @@ function FooterColumn({ title, items }: { title: string; items: FooterLinkItem[]
 function SocialLinks() {
   const links: { label: string; href: string; Icon: LucideIcon }[] = [
     { label: "Instagram", href: import.meta.env.VITE_SOCIAL_INSTAGRAM ?? "", Icon: Instagram },
-    { label: "X", href: import.meta.env.VITE_SOCIAL_X ?? "", Icon: AtSign },
+    { label: "X", href: import.meta.env.VITE_SOCIAL_X ?? "https://x.com/FPLhawamdeh", Icon: AtSign },
     { label: "TikTok", href: import.meta.env.VITE_SOCIAL_TIKTOK ?? "", Icon: Music2 },
     { label: "YouTube", href: import.meta.env.VITE_SOCIAL_YOUTUBE ?? "", Icon: Youtube },
     { label: "Discord", href: import.meta.env.VITE_SOCIAL_DISCORD ?? "", Icon: MessageCircle },
@@ -912,7 +1155,7 @@ function SocialLinks() {
   if (!links.length) return null;
   return <nav className="footer-social" aria-label="FPL Arena social media">
     {links.map(({ label, href, Icon }) => <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} title={label}>
-      <Icon size={18} aria-hidden="true" />
+      {label === "X" ? <><b>𝕏</b><span>@FPLhawamdeh</span></> : <Icon size={18} aria-hidden="true" />}
     </a>)}
   </nav>;
 }
@@ -966,45 +1209,13 @@ function NewsletterForm({ endpoint }: { endpoint: string }) {
 }
 
 function Footer({ navigate, play }: { navigate: (view: View) => void; play: (mode: GameMode) => void }) {
-  const newsletterEndpoint = import.meta.env.VITE_NEWSLETTER_ENDPOINT?.trim();
   const year = new Date().getFullYear();
   return (
-    <footer className="site-footer">
-      <div className="site-footer-inner">
-        {newsletterEndpoint && <NewsletterForm endpoint={newsletterEndpoint} />}
-        <div className="footer-main">
-          <section className="footer-brand-block" aria-label="About FPL Arena">
-            <button className="footer-brand-lockup" type="button" onClick={() => navigate("home")} aria-label="FPL Arena home">
-              <span className="brand-mark"><Goal size={22} /></span>
-              <span><strong>FPL ARENA</strong><small>THINK FOOTBALL. PROVE YOUR KNOWLEDGE.</small></span>
-            </button>
-            <p>Your destination for football trivia, Fantasy Premier League challenges, competitive quizzes and head-to-head battles. Test your knowledge, challenge your friends and climb the leaderboard.</p>
-            <SocialLinks />
-          </section>
-
-          <FooterColumn title="Explore" items={[
-            { label: "Home", onClick: () => navigate("home") },
-            { label: "All Games", onClick: () => navigate("games") },
-            { label: "Leaderboards", onClick: () => navigate("leaderboards") },
-            { label: "Multiplayer", onClick: () => navigate("multiplayer") },
-          ]} />
-
-          <FooterColumn title="Game Modes" items={gameModes.map((mode) => ({
-            label: mode.name,
-            onClick: () => play(mode.id),
-          }))} />
-
-          <section className="footer-column footer-platform">
-            <h2>Independent Football Platform</h2>
-            <p>FPL ARENA is an independent football trivia and gaming platform. Questions cover Fantasy Premier League, Premier League players, clubs, records and stats.</p>
-          </section>
-        </div>
-
-        <div className="footer-bottom">
-          <span>© {year} FPL ARENA. All rights reserved.</span>
-          <p>FPL ARENA is not affiliated with, endorsed by, or officially connected to the Premier League or Fantasy Premier League.</p>
-        </div>
+    <footer className="site-footer simple-footer">
+      <div className="simple-footer-social">
+        <a href="https://x.com/FPLhawamdeh" target="_blank" rel="noreferrer"><b>𝕏</b><span>@FPLhawamdeh</span></a>
       </div>
+      <p>© {year} Ammar Alhawamdeh. All rights reserved.</p>
     </footer>
   );
 }

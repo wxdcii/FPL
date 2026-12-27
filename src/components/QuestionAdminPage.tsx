@@ -16,7 +16,7 @@ type SeasonImport = { job_id: string; source_title: string; source_url: string; 
 type Tab = "questions" | "form-finder" | "season-stats";
 
 const questionDefaults = {
-  title: "", question_text: "", game_mode: "trivia", category: "FPL History", difficulty: "medium",
+  title: "", question_text: "", game_mode: "name-10", category: "FPL History", difficulty: "medium",
   question_type: "multiple_choice", explanation: "", season: "", gameweek: "", time_limit: "15",
   options: "", answers: "", clues: "", source_title: "", source_url: "", source_notes: "",
 };
@@ -353,17 +353,17 @@ export function QuestionAdminPage({ onAuth }: { onAuth: () => void }) {
       <div><ShieldCheck /><span>Approved</span><strong>{approved}</strong></div>
       <div><Database /><span>Waiting review</span><strong>{pending + formPending}</strong></div>
     </div>
-    <div className="admin-tabs"><button className={tab === "questions" ? "active" : ""} onClick={() => setTab("questions")}>Question bank</button><button className={tab === "form-finder" ? "active" : ""} onClick={() => setTab("form-finder")}>Form Finder data</button><button className={tab === "season-stats" ? "active" : ""} onClick={() => setTab("season-stats")}>Season statistics</button></div>
+    <div className="admin-tabs"><button className={tab === "questions" ? "active" : ""} onClick={() => setTab("questions")}>Question bank</button><button className={tab === "season-stats" ? "active" : ""} onClick={() => setTab("season-stats")}>Season statistics</button></div>
     {message && <p className="admin-success" role="status">{message}</p>}{error && <p className="admin-error" role="alert">{error}</p>}
     {tab === "questions" ? <>
       <form className="admin-import-card admin-question-editor" onSubmit={(event) => void saveQuestion(event)}>
         <div className="admin-round-list-heading"><div><span className="eyebrow">{editingId ? "EDIT QUESTION" : "QUESTION AUTHORING"}</span><h2>{editingId ? "Update question" : "Create a sourced question"}</h2></div>{editingId && <button type="button" className="secondary" onClick={resetForm}>Cancel edit</button>}</div>
         <div className="admin-form-grid">
           <label>Title<input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
-          <label>Game mode<select value={form.game_mode} onChange={(e) => setForm({ ...form, game_mode: e.target.value })}><option value="trivia">FPL Knowledge</option><option value="name-10">Name 10</option><option value="who-am-i">Who Am I?</option><option value="price">Price Is Right</option><option value="higher-lower">Higher or Lower</option><option value="odd-one-out">Odd One Out</option></select></label>
+          <label>Game mode<select value={form.game_mode} onChange={(e) => setForm({ ...form, game_mode: e.target.value })}><option value="name-10">Name 10</option><option value="who-am-i">Who Am I?</option><option value="price">Price Is Right</option><option value="higher-lower">Higher or Lower</option></select></label>
           <label>Category<input required value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
           <label>Difficulty<select value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value })}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="expert">Expert</option></select></label>
-          <label>Question type<select value={form.question_type} onChange={(e) => setForm({ ...form, question_type: e.target.value })}><option value="multiple_choice">Multiple choice</option><option value="text">Text answer</option><option value="numeric">Numeric answer</option><option value="name_list">Name 10 answer list</option><option value="player_clues">Progressive player clues</option><option value="higher_lower">Higher or lower</option><option value="odd_one_out">Odd one out</option></select></label>
+          <label>Question type<select value={form.question_type} onChange={(e) => setForm({ ...form, question_type: e.target.value })}><option value="multiple_choice">Multiple choice</option><option value="text">Text answer</option><option value="numeric">Numeric answer</option><option value="name_list">Name 10 answer list</option><option value="player_clues">Progressive player clues</option><option value="higher_lower">Higher or lower</option></select></label>
           <label>Time limit, seconds<input type="number" min="1" max="300" value={form.time_limit} onChange={(e) => setForm({ ...form, time_limit: e.target.value })} /></label>
           <label>Season (optional)<input value={form.season} onChange={(e) => setForm({ ...form, season: e.target.value })} /></label>
           <label>Gameweek (optional)<input type="number" min="1" max="38" value={form.gameweek} onChange={(e) => setForm({ ...form, gameweek: e.target.value })} /></label>

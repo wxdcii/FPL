@@ -6,8 +6,8 @@ FPL Arena is an independent, fan-made Fantasy Premier League knowledge platform.
 
 - FPL Knowledge, Name 10, Who Am I, Price is Right
 - Higher or Lower, Odd One Out, Form Finder and live head-to-head matches
-- Supabase sign-up/sign-in and cloud-saved scores for authenticated users
-- Head-to-Head leaderboard for signed-in players, ranked by multiplayer points and matches played
+- Supabase sign-up/sign-in and named guest profiles
+- Head-to-Head leaderboard for named guests and signed-in players, ranked by multiplayer points and matches played
 - Local score history for guests
 - Responsive desktop and mobile layouts
 
@@ -33,10 +33,10 @@ Open the URL printed by Vite.
 9. For the full current-season question bank, temporarily enable the `http` extension in the `extensions` schema. Run `supabase/fpl_current_season_question_import.sql` and `supabase/fpl_form_finder_current_season_import.sql`, then drop the extension after both imports finish.
 10. Run `supabase/fpl_balanced_difficulty_rounds.sql` after the question imports to add calculation questions and balance five-question FPL Knowledge and Head-to-Head rounds: one easy, two medium, then two hard.
 11. Run `supabase/fpl_signed_in_leaderboard.sql` to count completed signed-in Head-to-Head matches on the leaderboard.
-12. Enable Email authentication in Supabase Authentication settings and configure the local/deployed site URL and redirect allow list.
+12. Enable Email and Anonymous sign-ins in Supabase Authentication settings and configure the local/deployed site URL and redirect allow list.
 13. Restart `npm.cmd run dev`.
 
-Users can create an account from the Sign in button. Supabase may require email confirmation depending on the project's Email provider settings. Only completed Head-to-Head matches played while signed in count toward the leaderboard. It shows each public player's match count and points; solo games and guest matches do not count.
+Users can create an account from the Sign in button or choose a display name to create a persistent anonymous Supabase profile. Anonymous profiles are tied to the browser session and cannot be recovered if browser storage is cleared. Only completed Head-to-Head matches count toward the leaderboard; both named guest profiles and signed-in players can appear. It shows each public player's display name, match count, and points. Solo-game scores remain local.
 
 Footer social links are shown only when their matching `VITE_SOCIAL_*` URL is configured. The newsletter form is shown only when `VITE_NEWSLETTER_ENDPOINT` is set to a real endpoint that accepts `POST { "email": "..." }` and returns HTTP 409 for duplicate subscriptions.
 
